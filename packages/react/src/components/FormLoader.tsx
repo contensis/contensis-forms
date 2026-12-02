@@ -31,6 +31,8 @@ type FormLoaderProps = FormProps & {
     setValue: SetValue;
     setInputValue: SetValue;
     setFocussed: SetFocussed;
+    submitWait: boolean;
+    onNavigateToField: (fieldId: string) => void;
 };
 
 export function FormLoader({
@@ -56,7 +58,9 @@ export function FormLoader({
     setInputValue,
     showTitle,
     showDescription,
-    setFocussed
+    setFocussed,
+    submitWait,
+    onNavigateToField
 }: FormLoaderProps) {
     if (isLoading) {
         return loading || <FormLoading />;
@@ -81,12 +85,14 @@ export function FormLoader({
                 formInputValue={formInputValue}
                 formErrors={formErrors}
                 showErrors={showErrors}
+                submitWait={submitWait}
                 inputRefs={inputRefs}
                 setFocussed={setFocussed}
                 setInputValue={setInputValue}
                 setValue={setValue}
                 showTitle={pageCount > 1}
                 hasFocus={hasFocus}
+                onNavigateToField={onNavigateToField}
             />
             <FormButtons pageIndex={pageIndex} pageCount={pageCount} currentPage={currentPage} previousPage={previousPage} />
         </form>

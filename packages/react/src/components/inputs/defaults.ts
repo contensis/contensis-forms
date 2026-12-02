@@ -7,6 +7,7 @@ import { DateTimeInput } from './DateTimeInput';
 import { DateTimePartsInput } from './DateTimePartsInput';
 import { DecimalInput } from './DecimalInput';
 import { EmailInput } from './EmailInput';
+import { FileInput } from './FileInput';
 import { IntegerInput } from './IntegerInput';
 import { MultiSelectInput } from './MultiSelectInput';
 import { MultilineInput } from './MultilineInput';
@@ -27,6 +28,7 @@ export const DEFAULT_INPUTS: Record<FieldEditorType, FormInput> = {
     datetimeparts: DateTimePartsInput,
     decimal: DecimalInput,
     email: EmailInput,
+    file: FileInput,
     integer: IntegerInput,
     multiline: MultilineInput,
     multiselect: MultiSelectInput,

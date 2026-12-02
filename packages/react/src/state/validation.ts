@@ -11,26 +11,32 @@ import {
     PluralLocalizations,
     ValidationError
 } from '../models';
-import { format, plural } from './localisations';
+import { format, formatPlural } from './localisations';
 import { memo } from './store';
 
 type Validator<TError extends Dictionary<any>> = (value: unknown) => null | TError;
 
 const createFieldValidator = memo((field: Field, language: string, localizations: FormLocalizations) => {
-    const dataTypeMessage: Record<FieldDataType, string> = localizations.validation.dataType;
+    const dataTypeMessages: Partial<Record<FieldDataType, string>> = localizations.validation.dataType;
 
-    const dateFormatMessages: Record<FieldDataFormat, string> = {
+    const dataFormatMessages: Record<FieldDataFormat, string> = {
         ...localizations.validation.dataFormat,
+        fileattachment: localizations.file.validation?.invalid || '',
         reference: ''
     };
 
     const validators: [string, Validator<Dictionary<any>>, message: string][] = [
-        ['dataType', createDataTypeValidator(field.dataType), format(dataTypeMessage[field.dataType], field.name)],
-        ['dataFormat', createDataFormatValidator(field.dataFormat), field.dataFormat ? format(dateFormatMessages[field.dataFormat], field.name) : ''],
+        ['dataType', createDataTypeValidator(field.dataType), format(dataTypeMessages[field.dataType] || '', field.name)],
+        [
+            'dataFormat',
+            createDataFormatValidator(field.dataFormat, field.dataType),
+            field.dataFormat ? format(dataFormatMessages[field.dataFormat] || '', field.name) : ''
+        ],
         [
             'required',
             createRequiredValidator(field.validations?.required),
-            field.validations?.required?.message || format(localizations.validation.required, field.name)
+            field.validations?.required?.message ||
+                format(field.dataFormat === 'fileattachment' ? localizations.file.validation?.required : localizations.validation.required, field.name)
         ],
         [
             'allowedValue',
@@ -87,17 +93,16 @@ const createFieldValidator = memo((field: Field, language: string, localizations
         return validators.reduce(
             (prev, [key, validator, message]) => {
                 const error = validator(value);
-                if (error) {
-                    prev = prev || {};
-                    prev = {
-                        ...prev,
-                        [key]: {
-                            ...error,
-                            message
-                        }
-                    };
+                if (!error) {
+                    return prev;
                 }
-                return prev;
+                return {
+                    ...(prev || {}),
+                    [key]: {
+                        ...error,
+                        message
+                    }
+                };
             },
             null as Nullable<Dictionary<ValidationError>>
         );
@@ -150,6 +155,12 @@ function createDataTypeValidator(dataType: FieldDataType): Validator<{}> {
                 case 'integer': {
                     return typeof value === 'number' && Number.isSafeInteger(value);
                 }
+                case 'object': {
+                    return typeof value === 'object' && !Array.isArray(value);
+                }
+                case 'objectArray': {
+                    return Array.isArray(value);
+                }
                 case 'string': {
                     return typeof value === 'string';
                 }
@@ -162,7 +173,7 @@ function createDataTypeValidator(dataType: FieldDataType): Validator<{}> {
     );
 }
 
-function createDataFormatValidator(dataFormat: Nullable<FieldDataFormat>): Validator<{}> {
+function createDataFormatValidator(dataFormat: Nullable<FieldDataFormat>, dataType: FieldDataType): Validator<{}> {
     return fromValid(
         (value: unknown) => {
             if (isEmpty(value) || !dataFormat) {
@@ -175,6 +186,9 @@ function createDataFormatValidator(dataFormat: Nullable<FieldDataFormat>): Valid
                         'i'
                     );
                     return typeof value === 'string' && emailRegex.test(value);
+                }
+                case 'fileattachment': {
+                    return isValidFileValue(value, dataType === 'objectArray');
                 }
                 case 'phone': {
                     return true;
@@ -346,24 +360,24 @@ function createPastDateTimeValidator(dataType: FieldDataType, pastDateTime: Null
         : noopValidator;
 }
 
+function isFileValueItem(value: unknown): boolean {
+    return !!value && typeof value === 'object' && !Array.isArray(value) && typeof (value as any).fileId === 'string' && !!(value as any).fileId;
+}
+
+function isValidFileValue(value: unknown, multiple: boolean): boolean {
+    return multiple ? Array.isArray(value) && value.every(isFileValueItem) : isFileValueItem(value);
+}
+
 function validate(value: unknown, language: string, field: Field, localizations: FormLocalizations) {
     if (field?.editor?.properties?.hidden) {
         return null;
     }
-    const validator = createFieldValidator(field, language, localizations);
-    return validator(value);
+    return createFieldValidator(field, language, localizations)(value);
 }
 
 function countMessage(language: string, value: Nullable<number>, field: Field, localizations: PluralLocalizations) {
     value = value || 0;
-    return plural(language, value, {
-        zero: () => format(localizations.zero, field.name, value),
-        one: () => format(localizations.one, field.name, value),
-        two: () => format(localizations.two, field.name, value),
-        few: () => format(localizations.few, field.name, value),
-        many: () => format(localizations.many, field.name, value),
-        other: () => format(localizations.other, field.name, value)
-    });
+    return formatPlural(language, value, localizations, field.name, value);
 }
 
 function getRangeErrorMessage(

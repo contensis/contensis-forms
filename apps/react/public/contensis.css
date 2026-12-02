@@ -170,7 +170,16 @@
 }
 
 .visually-hidden {
-    display: none;
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
 }
 
 html {
@@ -455,6 +464,15 @@ legend {
     }
 }
 
+.form-validation-summary-wait {
+    margin: 0;
+    font-weight: var(--global-font-weight-bold);
+}
+
+.form-validation-summary-list + .form-validation-summary-wait {
+    margin-block-start: var(--size-space-8);
+}
+
 /* --------------------------------------------------------*/
 /* Buttons                                                 */
 /* --------------------------------------------------------*/
@@ -554,11 +572,7 @@ legend {
 .form-date-month-input,
 .form-date-year-input,
 .form-date-hour-input,
-.form-date-minute-input,
-.form-date-period-input,
-.form-time-hour-input,
-.form-time-minute-input,
-.form-time-period-input {
+.form-date-minute-input {
     --width: var(--size-width-100);
 
     padding: var(--form-field-padding);
@@ -591,11 +605,7 @@ legend {
 .form-date-month-input:focus,
 .form-date-year-input:focus,
 .form-date-hour-input:focus,
-.form-date-minute-input:focus,
-.form-date-period-input:focus,
-.form-time-hour-input:focus,
-.form-time-minute-input:focus,
-.form-time-period-input:focus {
+.form-date-minute-input:focus {
     outline: var(--size-outline) solid var(--color-focus);
     outline-offset: 0;
     box-shadow: inset 0 0 0 0.0625em var(--form-field-border-focus-color);
@@ -617,14 +627,157 @@ legend {
 .form-date-month-input.form-date-month-input-has-error,
 .form-date-year-input.form-date-year-input-has-error,
 .form-date-hour-input.form-date-hour-input-has-error,
-.form-date-minute-input.form-date-minute-input-has-error,
-.form-date-period-input.form-date-period-input-has-error,
-.form-time-hour-input.form-time-hour-input-has-error,
-.form-time-minute-input.form-time-minute-input-has-error,
-.form-time-period-input.form-time-period-input-has-error {
+.form-date-minute-input.form-date-minute-input-has-error {
     border: var(--form-field-border-width) solid var(--color-error);
     box-shadow: inset 0 0 0 0.0625em var(--form-field-border-error-color);
     background-color: var(--form-field-error-bg-color);
+}
+
+/* --------------------------------------------------------*/
+/* File upload                                             */
+/* --------------------------------------------------------*/
+
+.form-file-input-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-space-8);
+}
+
+.form-file-input {
+    --width: var(--size-width-100);
+
+    padding: var(--form-field-padding);
+    inline-size: var(--width);
+    border: var(--form-field-border-width) solid var(--form-field-border-color);
+    border-radius: var(--form-field-border-radius);
+    min-block-size: var(--size-dimension-40);
+    font-size: var(--global-font-size);
+    background-color: var(--form-field-bg-color);
+}
+
+.form-file-input:focus {
+    outline: var(--size-outline) solid var(--color-focus);
+    outline-offset: 0;
+    box-shadow: inset 0 0 0 0.0625em var(--form-field-border-focus-color);
+    border-color: var(--form-field-border-focus-color);
+}
+
+.form-file-input::file-selector-button {
+    margin-inline-end: var(--size-space-8);
+    padding: var(--size-space-4) var(--size-space-8);
+    border: var(--form-field-border-width) solid var(--color-border);
+    border-radius: var(--form-field-border-radius);
+    background-color: var(--color-bg-light);
+    color: var(--color-text);
+    font: inherit;
+    font-weight: var(--global-font-weight-bold);
+    cursor: pointer;
+}
+
+.form-file-input::file-selector-button:hover {
+    background-color: var(--color-bg-subtle);
+}
+
+.form-file-input.form-file-input-has-error {
+    border: var(--form-field-border-width) solid var(--color-error);
+    box-shadow: inset 0 0 0 0.0625em var(--form-field-border-error-color);
+    background-color: var(--form-field-error-bg-color);
+}
+
+.form-file-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-space-8);
+    list-style-type: none;
+    margin: 0;
+    padding: 0;
+}
+
+.form-file-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-space-8);
+    padding: var(--size-space-16);
+    border: var(--form-field-border-width) solid var(--color-border-subtle);
+    border-radius: var(--form-field-border-radius);
+    background-color: var(--color-bg-light);
+}
+
+.form-file-item-has-error {
+    border-color: var(--color-error);
+}
+
+.form-file-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--size-space-8);
+    row-gap: var(--size-space-4);
+}
+
+.form-file-row-top {
+    flex-wrap: nowrap;
+}
+
+.form-file-row-status {
+    flex-wrap: wrap;
+}
+
+.form-file-name {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    font-weight: var(--global-font-weight-bold);
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.form-file-size {
+    flex: 0 0 auto;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+}
+
+.form-file-status {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    color: var(--color-text-subtle);
+    overflow-wrap: anywhere;
+}
+
+.form-file-status-error {
+    color: var(--color-text-error);
+    font-weight: var(--global-font-weight-bold);
+}
+
+.form-file-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: var(--size-space-8);
+    margin-inline-start: auto;
+}
+
+.form-file-progress {
+    display: block;
+    inline-size: var(--size-width-100);
+}
+
+.form-file-remove,
+.form-file-retry {
+    min-inline-size: var(--size-dimension-24);
+    min-block-size: var(--size-dimension-24);
+    padding: var(--size-space-4) var(--size-space-8);
+    border: var(--form-field-border-width) solid var(--color-border);
+    border-radius: var(--form-field-border-radius);
+    background-color: var(--color-bg-light);
+    color: var(--color-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.form-file-remove:focus,
+.form-file-retry:focus {
+    outline: var(--size-outline) solid var(--color-focus);
+    outline-offset: 0;
 }
 
 /* --------------------------------------------------------*/
@@ -635,8 +788,12 @@ legend {
     -webkit-appearance: none;
     background-image: url(data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23000000%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E);
     background-repeat: no-repeat, repeat;
-    background-position: right 0.7em top 50%, 0 0;
-    background-size: 0.65em auto, 100%;
+    background-position:
+        right 0.7em top 50%,
+        0 0;
+    background-size:
+        0.65em auto,
+        100%;
     background-color: var(--form-field-bg-color);
     padding-inline-end: var(--size-space-32);
 }
@@ -695,26 +852,13 @@ legend {
 /* Date and time                                           */
 /* --------------------------------------------------------*/
 
-/* added by dan */
-.form-date-items {
-    display: flex;
-}
-
-/* added by dan */
 .form-date-item {
     display: inline-block;
 }
 
-/* added by dan */
-.form-date-item label {
-    display: block;
-}
-
 .form-date-day-input,
 .form-date-hour-input,
-.form-date-minute-input,
-.form-time-hour-input,
-.form-time-minute-input {
+.form-date-minute-input {
     max-inline-size: var(--size-width-ch-2);
 }
 
@@ -736,11 +880,6 @@ legend {
 
 .form-date-time-input {
     max-inline-size: var(--size-width-ch-30);
-}
-
-/* added by dan */
-.form-date-separator {
-    margin: 35px 10px 10px 10px;
 }
 
 /* --------------------------------------------------------*/
@@ -791,7 +930,8 @@ progress[value]::-moz-progress-bar {
 /* Character count
 /* --------------------------------------------------------*/
 
-.field-char-count {}
+.field-char-count {
+}
 
 .field-char-count-error {
     color: var(--color-text-error);
@@ -809,7 +949,6 @@ progress[value]::-moz-progress-bar {
 /* --------------------------------------------------------*/
 
 [dir='rtl'] {
-
     /* Ensures that email address and telephone number inputs are left-aligned */
     & .form-tel-input,
     & .form-email-input {
@@ -818,6 +957,8 @@ progress[value]::-moz-progress-bar {
 
     /* Places the dropdown caret to the left hand side of the dropdown */
     & .form-select-input {
-        background-position: left 0.7em top 50%, 0 0;
+        background-position:
+            left 0.7em top 50%,
+            0 0;
     }
 }

@@ -11,6 +11,7 @@ import {
     Nullable
 } from '../models';
 import { DateTime } from './dates';
+import { isFileField } from './files';
 import { Validation } from './validation';
 
 const DEFAULT_DATA_TYPE_EDITOR_TYPES: Record<FieldDataType, FieldEditorType> = {
@@ -18,12 +19,15 @@ const DEFAULT_DATA_TYPE_EDITOR_TYPES: Record<FieldDataType, FieldEditorType> = {
     dateTime: 'date',
     decimal: 'decimal',
     integer: 'integer',
+    object: 'text',
+    objectArray: 'text',
     string: 'text',
     stringArray: 'radio'
 };
 
 const DEFAULT_DATA_FORMAT_EDITOR_TYPES: Record<FieldDataFormat, FieldEditorType> = {
     email: 'email',
+    fileattachment: 'file',
     phone: 'tel',
     reference: 'reference',
     time: 'time',
@@ -62,6 +66,8 @@ const EMPTY_FIELD_VALUES: Record<FieldDataType, any> = {
     dateTime: null,
     decimal: null,
     integer: null,
+    object: null,
+    objectArray: null,
     string: '',
     stringArray: null
 };
@@ -114,6 +120,9 @@ function getDefaultValue(field: Field) {
 
 function getInputValue(field: Field, value: unknown) {
     const editor = getEditorType(field);
+    if (editor === 'file') {
+        return [];
+    }
     if (field.dataType === 'dateTime') {
         if (editor === 'datetime') {
             return DateTime.localeInfo().toShortDateTimeString(value as string | Date);
@@ -149,6 +158,10 @@ function isNullish(o: unknown) {
 }
 
 function getInitialValue(field: Field, language: string, query: Nullable<string[]>, progressValue: unknown, localizations: FormLocalizations) {
+    // File fields never take a progress value: completed file refs restore the display items separately.
+    if (isFileField(field)) {
+        return null;
+    }
     let value = null;
     if (typeof progressValue !== 'undefined') {
         const errors = validate(field, progressValue, language, localizations);

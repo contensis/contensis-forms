@@ -19,6 +19,9 @@ export type FormState = {
     errors: Dictionary<Nullable<Dictionary<ValidationError>>>;
     isDirty: boolean;
     isSubmitted: boolean;
+    isSubmitting: boolean;
+    /** Set when a submit attempt is blocked by active file uploads; renders a wait message in the validation summary. */
+    submitWait: boolean;
     originallyStartedAt: Nullable<string>;
 };
 
@@ -42,6 +45,8 @@ function initialFormState(): FormState {
         errors: {},
         isDirty: false,
         isSubmitted: false,
+        isSubmitting: false,
+        submitWait: false,
         originallyStartedAt: null,
     };
 }

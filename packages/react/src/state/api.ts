@@ -1,4 +1,4 @@
-import { FormContentType, GetFormParams, SaveFormResponse, SaveFormResponseParams } from '../models';
+import { Dictionary, FormContentType, GetFormParams, Nullable, SaveFormResponse, SaveFormResponseParams, UploadedFile, UploadFormFileParams } from '../models';
 import { Captcha } from './captcha';
 import { Version } from './version';
 
@@ -173,8 +173,128 @@ async function saveFormResponse({
     }
 }
 
+type UploadErrorBody = {
+    message?: unknown;
+    title?: unknown;
+    errors?: Dictionary<unknown>;
+};
+
+type UploadFailure = {
+    status: number;
+    statusText: string;
+    message: string;
+    error: unknown;
+};
+
+function uploadFailure(status: number, statusText: string, message: string, error: unknown): UploadFailure {
+    return { status, statusText, message, error };
+}
+
+function getUploadErrorMessage(body: Nullable<UploadErrorBody>, xhr: XMLHttpRequest) {
+    if (typeof body?.message === 'string' && body.message) {
+        return body.message;
+    }
+    if (typeof body?.title === 'string' && body.title) {
+        return body.title;
+    }
+    if (body?.errors && typeof body.errors === 'object') {
+        const messages = Object.keys(body.errors).reduce((prev, key) => {
+            const value = body.errors?.[key];
+            if (Array.isArray(value)) {
+                return [...prev, ...value.filter((message): message is string => typeof message === 'string')];
+            }
+            return typeof value === 'string' ? [...prev, value] : prev;
+        }, [] as string[]);
+        if (messages.length) {
+            return messages.join(' ');
+        }
+    }
+    return xhr.statusText || `Upload failed with status ${xhr.status}`;
+}
+
+function parseUploadError(xhr: XMLHttpRequest) {
+    let error: Nullable<UploadErrorBody> = null;
+    try {
+        const parsed: unknown = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        if (parsed && typeof parsed === 'object') {
+            error = parsed as UploadErrorBody;
+        }
+    } catch (e) {
+        error = null;
+    }
+    return uploadFailure(xhr.status, xhr.statusText, getUploadErrorMessage(error, xhr), error);
+}
+
+function uploadFormFile({ apiUrl, projectId, formId }: UploadFormFileParams, file: File, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<UploadedFile[]> {
+    return new Promise((resolve, reject) => {
+        const formData = new FormData();
+        formData.append('file', file, file.name);
+
+        const xhr = new XMLHttpRequest();
+        let settled = false;
+        const onAbort = () => {
+            xhr.abort();
+        };
+        const cleanup = () => {
+            if (signal) {
+                signal.removeEventListener('abort', onAbort);
+            }
+        };
+        const settle = (fn: () => void) => {
+            if (!settled) {
+                settled = true;
+                cleanup();
+                fn();
+            }
+        };
+        const abortError = () => uploadFailure(0, '', 'Upload cancelled', null);
+
+        xhr.open('POST', `${apiUrl}/api/management/projects/${projectId}/forms/${formId}/files`);
+        xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+                onProgress(Math.round((event.loaded / event.total) * 100));
+            }
+        };
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                    const body: unknown = JSON.parse(xhr.responseText);
+                    const uploaded: unknown[] = Array.isArray(body) ? body : [body];
+                    if (
+                        !uploaded.length ||
+                        uploaded.some((item) => {
+                            const uploadedFile = item as Nullable<UploadedFile>;
+                            return !uploadedFile || typeof uploadedFile.id !== 'string' || !uploadedFile.id;
+                        })
+                    ) {
+                        throw new Error('Unexpected upload response');
+                    }
+                    onProgress(100);
+                    settle(() => resolve(uploaded as UploadedFile[]));
+                } catch (e) {
+                    settle(() => reject(uploadFailure(xhr.status, xhr.statusText, 'The upload response was not valid', e)));
+                }
+            } else {
+                settle(() => reject(parseUploadError(xhr)));
+            }
+        };
+        xhr.onerror = () => settle(() => reject(uploadFailure(xhr.status, xhr.statusText, 'Network error during upload', null)));
+        xhr.ontimeout = () => settle(() => reject(uploadFailure(xhr.status, xhr.statusText, 'Upload timed out', null)));
+        xhr.onabort = () => settle(() => reject(abortError()));
+
+        if (signal?.aborted) {
+            settle(() => reject(abortError()));
+            return;
+        }
+        signal?.addEventListener('abort', onAbort);
+
+        xhr.send(formData);
+    });
+}
+
 export const Api = {
     isLoggedIn,
     getForm,
-    saveFormResponse
+    saveFormResponse,
+    uploadFormFile
 };

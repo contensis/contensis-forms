@@ -16,6 +16,7 @@ export const DEFAULT_CONTAINERS_TYPES: Record<FieldEditorType, FormFieldContaine
     datetimeparts: 'fieldset',
     decimal: 'control',
     email: 'control',
+    file: 'control',
     integer: 'control',
     multiline: 'control',
     multiselect: 'fieldset',

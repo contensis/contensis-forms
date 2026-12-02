@@ -1,4 +1,4 @@
-import { Dictionary, FormContentType, FormLocalizations, FormPage, Nullable, ValidationError } from '../models';
+import { Dictionary, Field, FormContentType, FormLocalizations, FormPage, Nullable, ValidationError } from '../models';
 import { Fields } from './fields';
 import { Progress } from './progress';
 import { Validation } from './validation';
@@ -8,7 +8,13 @@ function getInputValue(form: FormContentType, value: Dictionary<unknown>) {
 }
 
 function validate(form: FormContentType, value: Dictionary<unknown>, localizations: FormLocalizations) {
-    return Fields.reduceFields(form, (field) => Validation.validate(value?.[field.id], form.language, field, localizations));
+    return validateFields(form.fields, value, form.language, localizations);
+}
+
+function validateFields(fields: Field[], value: Dictionary<unknown>, language: string, localizations: FormLocalizations) {
+    return fields.reduce((prev, field) => {
+        return { ...prev, [field.id]: Validation.validate(value?.[field.id], language, field, localizations) };
+    }, {} as Dictionary<Nullable<Dictionary<ValidationError>>>);
 }
 
 function getPages(form: Nullable<FormContentType>): FormPage[] {
@@ -52,15 +58,16 @@ function getPages(form: Nullable<FormContentType>): FormPage[] {
 
 function getInitialValue(form: FormContentType, localizations: FormLocalizations) {
     const query = Progress.loadQuery();
-    const { originallyStartedAt, value } = Progress.load(form) || {};
+    const { originallyStartedAt, value, fileRefs } = Progress.load(form) || {};
     return {
         initialValue: Fields.reduceFields(form, (field) => Fields.getInitialValue(field, form.language, query?.[field.id], value?.[field.id], localizations)),
-        originallyStartedAt
+        originallyStartedAt,
+        fileRefs
     };
 }
 
-function pageHasErrors(page: FormPage, errors: Dictionary<Nullable<Dictionary<ValidationError>>>) {
-    return !!page && !!page.fields.some((field) => !!errors?.[field.id]);
+function pageHasErrors(page: FormPage, errors: Dictionary<Nullable<Dictionary<ValidationError>>>, isIgnored?: (field: Field) => boolean) {
+    return !!page && !!page.fields.some((field) => !!errors?.[field.id] && !isIgnored?.(field));
 }
 
 export const Form = {
@@ -68,5 +75,6 @@ export const Form = {
     getPages,
     getInitialValue,
     pageHasErrors,
-    validate
+    validate,
+    validateFields
 };
