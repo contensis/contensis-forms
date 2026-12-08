@@ -241,18 +241,21 @@ export function applyUploadResponse(items: FileUploadItem[], batchIds: string[],
     });
 }
 
+function isCompleteOrExpired(item: FileUploadItem): boolean {
+    return item.status === 'complete' || item.status === 'expired';
+}
+
 export function getFileValue(items: FileUploadItem[], multiple: boolean): FileFieldValue {
-    const completed = items.filter((item) => item.status === 'complete' && !!item.fileId).map((item) => ({ fileId: item.fileId as string }));
-    if (!completed.length) {
+    const attached = items.filter((item) => isCompleteOrExpired(item) && !!item.fileId).map((item) => ({ fileId: item.fileId as string }));
+    if (!attached.length) {
         return null;
     }
-    return multiple ? completed : completed[0];
+    return multiple ? attached : attached[0];
 }
 
 export function getFileRefs(items: FileUploadItem[]): StoredFileRef[] {
-    const now = Date.now();
     return items
-        .filter((item) => item.status === 'complete' && !!item.fileId && !!item.expiry && !isExpired(item.expiry, now))
+        .filter((item) => isCompleteOrExpired(item) && !!item.fileId && !!item.expiry)
         .map((item) => ({
             fileId: item.fileId as string,
             filename: item.name,
@@ -272,38 +275,48 @@ export function getFileRefsByField(itemsByField: Dictionary<FileUploadItem[]>): 
 
 function isExpired(expiry: Nullable<string>, now: number): boolean {
     const time = Date.parse(expiry || '');
-    return Number.isNaN(time) || time <= now;
+    // A file without an expiry is not considered expired
+    return !Number.isNaN(time) && time <= now;
 }
 
-export function isFileRefExpired(ref: StoredFileRef, now: number = Date.now()): boolean {
-    return isExpired(ref?.expiry, now);
+export function hasNewlyExpiredItems(items: FileUploadItem[], now: number = Date.now()): boolean {
+    return items.some((item) => item.status === 'complete' && isExpired(item.expiry, now));
 }
 
-export function getValidFileRefs(refs: StoredFileRef[], now: number = Date.now()): StoredFileRef[] {
-    return refs.filter((ref) => !isFileRefExpired(ref, now));
+/** Flip completed rows whose expiry has lapsed to `expired` so the row, the problem summary and the gates all agree. */
+export function markExpiredItems(items: FileUploadItem[], now: number = Date.now()): FileUploadItem[] {
+    return items.map((item): FileUploadItem => {
+        return item.status === 'complete' && isExpired(item.expiry, now) ? { ...item, status: 'expired' } : item;
+    });
 }
 
-export function filterFileRefsByField(fileRefs: Nullable<Dictionary<StoredFileRef[]>>, now: number = Date.now()): Dictionary<StoredFileRef[]> {
+function isRestorableFileRef(ref: Nullable<StoredFileRef>): boolean {
+    return !!ref?.fileId && !!ref.filename;
+}
+
+export function filterFileRefsByField(fileRefs: Nullable<Dictionary<StoredFileRef[]>>): Dictionary<StoredFileRef[]> {
     if (!fileRefs) {
         return {};
     }
     return Object.keys(fileRefs).reduce((prev, fieldId) => {
-        const valid = getValidFileRefs(fileRefs[fieldId] || [], now);
-        return valid.length ? { ...prev, [fieldId]: valid } : prev;
+        const restorable = (fileRefs[fieldId] || []).filter(isRestorableFileRef);
+        return restorable.length ? { ...prev, [fieldId]: restorable } : prev;
     }, {} as Dictionary<StoredFileRef[]>);
 }
 
-export function restoreFileItems(refs: StoredFileRef[]): FileUploadItem[] {
-    return refs.map((ref, index) => ({
-        localId: `restored-${ref.fileId}-${index}`,
-        name: ref.filename,
-        size: ref.size,
-        type: ref.mimeType,
-        status: 'complete',
-        fileId: ref.fileId,
-        expiry: ref.expiry,
-        scanState: ref.scanState
-    }));
+export function restoreFileItems(refs: StoredFileRef[], now: number = Date.now()): FileUploadItem[] {
+    return refs.map(
+        (ref, index): FileUploadItem => ({
+            localId: `restored-${ref.fileId}-${index}`,
+            name: ref.filename,
+            size: ref.size,
+            type: ref.mimeType,
+            status: isExpired(ref.expiry, now) ? 'expired' : 'complete',
+            fileId: ref.fileId,
+            expiry: ref.expiry,
+            scanState: ref.scanState
+        })
+    );
 }
 
 export function isActiveItem(item: FileUploadItem): boolean {
@@ -314,6 +327,15 @@ export function hasActiveItems(items: FileUploadItem[]): boolean {
     return items.some(isActiveItem);
 }
 
+/** Rows the user must resolve before the form can advance or be submitted: a row we could not accept, and an expired upload. */
+export function isBlockingItem(item: FileUploadItem): boolean {
+    return item.status === 'error' || item.status === 'expired';
+}
+
+export function hasBlockingItems(items: FileUploadItem[]): boolean {
+    return items.some(isBlockingItem);
+}
+
 export function markItemsFailed(items: FileUploadItem[], localIds: string[], message: string): FileUploadItem[] {
     return items.map((item): FileUploadItem => {
         return localIds.indexOf(item.localId) >= 0 ? { ...item, status: 'error', error: message } : item;
@@ -322,14 +344,18 @@ export function markItemsFailed(items: FileUploadItem[], localIds: string[], mes
 
 export function getFileProblems(itemsByField: Dictionary<FileUploadItem[]>, fields: Field[], localizations: FormLocalizations): FileUploadProblem[] {
     return fields.reduce((problems, field) => {
-        const errored = (itemsByField[field.id] || []).filter((item) => item.status === 'error');
-        if (!errored.length) {
-            return problems;
+        const items = itemsByField[field.id] || [];
+        const fieldProblems: FileUploadProblem[] = [];
+        const expired = items.filter((item) => item.status === 'expired');
+        if (expired.length) {
+            // Expired uploads are a field-level problem: one message per field however many files lapsed.
+            fieldProblems.push({ fieldId: field.id, localId: expired[0].localId, message: format(localizations.file.validation.expired, field.name) });
         }
+        const errored = items.filter((item) => item.status === 'error');
         const uploadFailure = errored.find((item) => !!item.file);
-        const fieldProblems = uploadFailure
-            ? [{ fieldId: field.id, localId: uploadFailure.localId, message: format(localizations.file.uploadFailed, field.name) }]
-            : [];
+        if (uploadFailure) {
+            fieldProblems.push({ fieldId: field.id, localId: uploadFailure.localId, message: format(localizations.file.uploadFailed, field.name) });
+        }
         errored
             .filter((item) => !item.file)
             .forEach((item) => {
@@ -341,8 +367,4 @@ export function getFileProblems(itemsByField: Dictionary<FileUploadItem[]>, fiel
 
 export function isSameFileValue(current: unknown, next: unknown): boolean {
     return JSON.stringify(current) === JSON.stringify(next);
-}
-
-export function getExpiredItems(items: FileUploadItem[], now: number = Date.now()): FileUploadItem[] {
-    return items.filter((item) => item.status === 'complete' && isExpired(item.expiry, now));
 }

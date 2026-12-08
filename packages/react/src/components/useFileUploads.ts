@@ -5,15 +5,17 @@ import {
     applyUploadResponse,
     createFileItem,
     createRejectedFileItem,
-    getExpiredItems,
     getFileProblems,
     getFileRefsByField,
     getFileValue,
     getSelectionContext,
     hasActiveItems,
+    hasBlockingItems,
+    hasNewlyExpiredItems,
     isActiveItem,
     isMultipleFileField,
     isSameFileValue,
+    markExpiredItems,
     markItemsFailed,
     validateFileSelection
 } from '../state/files';
@@ -40,10 +42,10 @@ export type FileUploadManager = {
     retry: (fieldId: string, localId: string) => void;
     restore: (fieldId: string, items: FileUploadItem[]) => void;
     clear: () => void;
-    clearExpired: () => boolean;
     hasActiveUploads: () => boolean;
     hasActiveUploadsForField: (fieldId: string) => boolean;
-    hasFileErrors: () => boolean;
+    /** Checks expiry from current time and flags lapsed rows. */
+    hasBlockingFileErrors: () => boolean;
 };
 
 type FileUploadQueueEntry = {
@@ -134,6 +136,30 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
     const storeRef = useRef<FileUploadProgressStore | null>(null);
     const progress = storeRef.current ?? (storeRef.current = createProgressStore());
 
+    function refreshProgress() {
+        const allItems = Object.values(itemsRef.current).reduce((prev, items) => [...prev, ...items], [] as FileUploadItem[]);
+        const percentages: Dictionary<number> = {};
+        allItems.forEach((item) => {
+            if (item.status === 'complete') {
+                percentages[item.localId] = 100;
+            } else if (item.status === 'queued') {
+                percentages[item.localId] = 0;
+            } else if (item.status === 'uploading') {
+                percentages[item.localId] = percentagesRef.current[item.localId] ?? 0;
+            }
+        });
+        progress.set({
+            isUploading: !!activeRef.current || queueRef.current.length > 0 || allItems.some(isActiveItem),
+            percentages,
+            problems: getFileProblems(itemsRef.current, latest.current.form?.fields || [], latest.current.localizations)
+        });
+    }
+
+    useEffect(() => {
+        // Restored rows reach the manager before the form reaches state, so recompute the problem list when it arrives.
+        refreshProgress();
+    }, [options.form]);
+
     useEffect(() => {
         mountedRef.current = true;
         return () => {
@@ -186,25 +212,6 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             const percentages = { ...percentagesRef.current };
             delete percentages[localId];
             percentagesRef.current = percentages;
-        }
-
-        function refreshProgress() {
-            const allItems = Object.values(itemsRef.current).reduce((prev, items) => [...prev, ...items], [] as FileUploadItem[]);
-            const percentages: Dictionary<number> = {};
-            allItems.forEach((item) => {
-                if (item.status === 'complete') {
-                    percentages[item.localId] = 100;
-                } else if (item.status === 'queued') {
-                    percentages[item.localId] = 0;
-                } else if (item.status === 'uploading') {
-                    percentages[item.localId] = percentagesRef.current[item.localId] ?? 0;
-                }
-            });
-            progress.set({
-                isUploading: !!activeRef.current || queueRef.current.length > 0 || allItems.some(isActiveItem),
-                percentages,
-                problems: getFileProblems(itemsRef.current, latest.current.form?.fields || [], latest.current.localizations)
-            });
         }
 
         function persist() {
@@ -422,26 +429,21 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             refreshProgress();
         }
 
-        function clearExpired() {
-            let cleared = false;
+        function markExpired() {
+            let changed = false;
             Object.keys(itemsRef.current).forEach((fieldId) => {
                 const items = getItems(fieldId);
-                const expired = getExpiredItems(items);
-                if (!expired.length) {
+                if (!hasNewlyExpiredItems(items)) {
                     return;
                 }
-                const expiredIds = new Set(expired.map((item) => item.localId));
-                const remaining = items.filter((item) => !expiredIds.has(item.localId));
-                expiredIds.forEach((localId) => clearPercent(localId));
-                itemsRef.current = { ...itemsRef.current, [fieldId]: remaining };
-                writeFieldValue(fieldId, remaining);
-                cleared = true;
+                const next = markExpiredItems(items);
+                itemsRef.current = { ...itemsRef.current, [fieldId]: next };
+                writeFieldValue(fieldId, next);
+                changed = true;
             });
-            if (cleared) {
+            if (changed) {
                 refreshProgress();
-                persist();
             }
-            return cleared;
         }
 
         function hasActiveUploads() {
@@ -452,8 +454,9 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             return hasActiveItems(getItems(fieldId));
         }
 
-        function hasFileErrors() {
-            return Object.keys(itemsRef.current).some((fieldId) => getItems(fieldId).some((item) => item.status === 'error'));
+        function hasBlockingFileErrors() {
+            markExpired();
+            return Object.keys(itemsRef.current).some((fieldId) => hasBlockingItems(getItems(fieldId)));
         }
 
         return {
@@ -462,10 +465,9 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             retry,
             restore,
             clear,
-            clearExpired,
             hasActiveUploads,
             hasActiveUploadsForField,
-            hasFileErrors
+            hasBlockingFileErrors
         };
     }, []);
 

@@ -119,6 +119,7 @@ type FormLocalizations = {
     fileStatusQueued: Nullable<string>;
     fileStatusComplete: Nullable<string>;
     fileStatusError: Nullable<string>;
+    fileStatusExpired: Nullable<string>;
     fileActionsCancel: Nullable<string>;
     fileActionsRemove: Nullable<string>;
     fileActionsRetry: Nullable<string>;
@@ -133,6 +134,7 @@ type FormLocalizations = {
     fileValidationMaxTotalFileSize: Nullable<string>;
     fileValidationMaxUploadSize: Nullable<string>;
     fileValidationEmptyFile: Nullable<string>;
+    fileValidationExpired: Nullable<string>;
     validationMinCountZero: Nullable<string>;
     validationMinCountOne: Nullable<string>;
     validationMinCountTwo: Nullable<string>;

@@ -133,6 +133,7 @@ export const DEFAULT_LOCALIZATIONS: FormLocalizations = {
             status: {
                 queued: 'Waiting to upload', // fileStatusQueued
                 complete: 'Uploaded', // fileStatusComplete
+                expired: 'Expired', // fileStatusExpired
                 error: 'Failed to upload' // fileStatusError
             },
             actions: {
@@ -153,7 +154,8 @@ export const DEFAULT_LOCALIZATIONS: FormLocalizations = {
                 maxFileSize: '{0} must be no larger than {1}', // fileValidationMaxFileSize
                 maxTotalFileSize: 'The combined size of the files for {0} must be no larger than {1}', // fileValidationMaxTotalFileSize
                 maxUploadSize: '{0} must be no larger than {1}', // fileValidationMaxUploadSize
-                emptyFile: '{0} must not be an empty file' // fileValidationEmptyFile
+                emptyFile: '{0} must not be an empty file', // fileValidationEmptyFile
+                expired: 'Files in {0} have expired and must be reattached' // fileValidationExpired
             }
         }
 };
@@ -277,6 +279,7 @@ export function mergeLocalizations(localizationsOverrides: Nullable<DeepPartial<
                 status: {
                     queued: l.fileStatusQueued,
                     complete: l.fileStatusComplete,
+                    expired: l.fileStatusExpired,
                     error: l.fileStatusError
                 },
                 actions: {
@@ -297,7 +300,8 @@ export function mergeLocalizations(localizationsOverrides: Nullable<DeepPartial<
                     maxFileSize: l.fileValidationMaxFileSize,
                     maxTotalFileSize: l.fileValidationMaxTotalFileSize,
                     maxUploadSize: l.fileValidationMaxUploadSize,
-                    emptyFile: l.fileValidationEmptyFile
+                    emptyFile: l.fileValidationEmptyFile,
+                    expired: l.fileValidationExpired
                 }
             },
             characterCount: {

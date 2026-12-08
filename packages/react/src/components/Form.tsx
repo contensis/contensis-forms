@@ -186,7 +186,8 @@ function ClientFormContainer(props: FormProps) {
 
         if (!isLastPage) {
             const latestErrors = Form.validateFields(currentPage.fields, valueRef.current, form.language, localizations);
-            if (Form.pageHasErrors(currentPage, latestErrors, (field) => isActiveFileField(field, uploadManager))) {
+            const hasPageErrors = Form.pageHasErrors(currentPage, latestErrors, (field) => isActiveFileField(field, uploadManager));
+            if (hasPageErrors || uploadManager?.hasBlockingFileErrors()) {
                 patchFormState({ errors: latestErrors, showErrors: true });
                 return;
             }
@@ -205,11 +206,10 @@ function ClientFormContainer(props: FormProps) {
             return;
         }
 
-        uploadManager?.clearExpired();
         const latestValue = valueRef.current;
         const latestErrors = Form.validate(form, latestValue, localizations);
 
-        if (uploadManager?.hasFileErrors()) {
+        if (uploadManager?.hasBlockingFileErrors()) {
             patchFormState({ errors: latestErrors, showErrors: true });
             return;
         }
@@ -483,8 +483,11 @@ function ClientForm({
                         });
                     } else if (newState.pageIndex > pageIndex) {
                         // forward
-                        if (Form.pageHasErrors(currentPage, errorsRef.current, (field) => isActiveFileField(field, uploadManager))) {
-                            // current page not valid
+                        if (
+                            Form.pageHasErrors(currentPage, errorsRef.current, (field) => isActiveFileField(field, uploadManager)) ||
+                            uploadManager?.hasBlockingFileErrors()
+                        ) {
+                            // current page not valid, or a file attachment on another page must be resolved first
                             patchFormState({ showErrors: true });
                         } else {
                             setFormState((prev) => ({

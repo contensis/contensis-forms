@@ -19,6 +19,9 @@ function getPercentage(item: FileUploadItem, percentages: Record<string, number>
 }
 
 function getStatusText(item: FileUploadItem, percentages: Record<string, number>, localizations: FormLocalizations): string {
+    if (item.status === 'expired') {
+        return localizations.file.status.expired;
+    }
     if (item.status === 'error') {
         return item.error || localizations.file.status.error;
     }
@@ -100,18 +103,20 @@ export function FileInput({ inputValue, field, onFocus, onBlur, ...attrs }: Form
                     {items.map((item) => {
                         const percentage = getPercentage(item, percentages);
                         const statusText = getStatusText(item, percentages, localizations);
-                        const hasError = item.status === 'error';
+                        const failed = item.status === 'error';
+                        const expired = item.status === 'expired';
+                        const flagged = failed || expired;
                         const active = item.status === 'queued' || item.status === 'uploading';
-                        const canRetry = hasError && !!item.file;
+                        const canRetry = flagged && !!item.file;
                         const action = active ? localizations.file.actions.cancel : localizations.file.actions.remove;
                         return (
-                            <li key={item.localId} className={attr('form-file-item', { 'form-file-item-has-error': hasError })}>
+                            <li key={item.localId} className={attr('form-file-item', { 'form-file-item-has-error': flagged })}>
                                 <div className="form-file-row form-file-row-top">
                                     <span className="form-file-name">{item.name}</span>{' '}
                                     <span className="form-file-size">{formatFileSize(item.size)}</span>
                                 </div>
                                 <div className="form-file-row form-file-row-status">
-                                    <span className={attr('form-file-status', { 'form-file-status-error': hasError })}>{statusText}</span>
+                                    <span className={attr('form-file-status', { 'form-file-status-error': flagged })}>{statusText}</span>
                                     <span className="form-file-actions">
                                         {canRetry ? (
                                             <button
@@ -137,7 +142,7 @@ export function FileInput({ inputValue, field, onFocus, onBlur, ...attrs }: Form
                                         </button>
                                     </span>
                                 </div>
-                                {hasError ? null : (
+                                {flagged ? null : (
                                     <progress
                                         className="form-file-progress"
                                         value={percentage}

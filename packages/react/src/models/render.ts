@@ -34,7 +34,7 @@ export type FieldEditorType =
     | 'timeparts'
     | 'url';
 
-export type FileUploadStatus = 'queued' | 'uploading' | 'complete' | 'error';
+export type FileUploadStatus = 'queued' | 'uploading' | 'complete' | 'expired' | 'error';
 
 export type FileUploadItem = {
     localId: string;
@@ -160,6 +160,7 @@ export type FormLocalizations = {
         status: {
             queued: string;
             complete: string;
+            expired: string;
             error: string;
         };
 
@@ -185,6 +186,7 @@ export type FormLocalizations = {
             maxTotalFileSize: string;
             maxUploadSize: string;
             emptyFile: string;
+            expired: string;
         };
     };
 };
