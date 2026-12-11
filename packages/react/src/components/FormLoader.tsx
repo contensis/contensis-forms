@@ -1,6 +1,8 @@
 import React, { FormEventHandler, MutableRefObject, useContext } from 'react';
 import { Dictionary, FormContentType, FormPage, Nullable, ValidationError } from '../models';
 import { Api, Captcha, Version } from '../state';
+import { isFileField } from '../state/files';
+import { FileUploadStatus } from './FileUploadStatus';
 import { FormButtons } from './FormButtons';
 import { FormCurrentPage } from './FormCurrentPage';
 import { FormProgress } from './FormProgress';
@@ -98,6 +100,7 @@ export function FormLoader({
                 onNavigateToField={onNavigateToField}
             />
             <FormButtons pageIndex={pageIndex} pageCount={pageCount} currentPage={currentPage} previousPage={previousPage} />
+            {form?.fields.some(isFileField) ? <FileUploadStatus /> : null}
         </form>
     );
 }

@@ -21,10 +21,17 @@ import {
 } from '../state/files';
 import { SetValue } from './models';
 
+export type FileUploadAnnouncement = {
+    message: string;
+    /** the status region renders text with this "id" as its `key` attribute, so a duplicate message from a different id can be reliably announced again */
+    id: number;
+};
+
 export type FileUploadProgress = {
     isUploading: boolean;
     percentages: Dictionary<number>;
     problems: FileUploadProblem[];
+    announcement: FileUploadAnnouncement;
 };
 
 export type FileUploadProgressSource = {
@@ -79,11 +86,12 @@ export type FileUploads = {
 export const IDLE_PROGRESS: FileUploadProgress = {
     isUploading: false,
     percentages: {},
-    problems: []
+    problems: [],
+    announcement: { message: '', id: 0 }
 };
 
 function isSameProgress(current: FileUploadProgress, next: FileUploadProgress): boolean {
-    if (current.isUploading !== next.isUploading || current.problems.length !== next.problems.length) {
+    if (current.isUploading !== next.isUploading || current.announcement !== next.announcement || current.problems.length !== next.problems.length) {
         return false;
     }
     const percentages = Object.keys(current.percentages);
@@ -132,12 +140,35 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
     const queueRef = useRef<FileUploadQueueEntry[]>([]);
     const activeRef = useRef<Nullable<FileUploadActive>>(null);
     const percentagesRef = useRef<Dictionary<number>>({});
+    const statusesRef = useRef<Dictionary<FileUploadItem['status']>>({});
+    const announcementRef = useRef(IDLE_PROGRESS.announcement);
     const lastRefsRef = useRef('');
     const counterRef = useRef(0);
     const mountedRef = useRef(true);
 
     const storeRef = useRef<FileUploadProgressStore | null>(null);
     const progress = storeRef.current ?? (storeRef.current = createProgressStore());
+
+    /** Announces uploads starting (queued) and finishing to screen readers (failures are announced separately by the validation summary) */
+    function getAnnouncement(allItems: FileUploadItem[]) {
+        const { status } = latest.current.localizations.file;
+        const statuses: Dictionary<FileUploadItem['status']> = {};
+        const messages: string[] = [];
+        allItems.forEach((item) => {
+            const previous = statusesRef.current[item.localId];
+            statuses[item.localId] = item.status;
+            if (item.status === 'queued' && previous !== 'queued') {
+                messages.push(`${item.name}: ${status.queued}`);
+            } else if (item.status === 'complete' && previous === 'uploading') {
+                messages.push(`${item.name}: ${status.complete}`);
+            }
+        });
+        statusesRef.current = statuses;
+        if (messages.length) {
+            announcementRef.current = { message: messages.join('. '), id: announcementRef.current.id + 1 };
+        }
+        return announcementRef.current;
+    }
 
     function refreshProgress() {
         const allItems = Object.values(itemsRef.current).reduce((prev, items) => [...prev, ...items], [] as FileUploadItem[]);
@@ -154,7 +185,8 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
         progress.set({
             isUploading: !!activeRef.current || queueRef.current.length > 0 || allItems.some(isActiveItem),
             percentages,
-            problems: getFileProblems(itemsRef.current, latest.current.form?.fields || [], latest.current.localizations)
+            problems: getFileProblems(itemsRef.current, latest.current.form?.fields || [], latest.current.localizations),
+            announcement: getAnnouncement(allItems)
         });
     }
 
