@@ -8,11 +8,12 @@ type FormValidationSummaryProps = {
     currentPage: FormPage;
     showErrors: boolean;
     submitWait: boolean;
+    blockedAttempts: number;
     formErrors: Dictionary<Nullable<Dictionary<ValidationError>>>;
     onNavigateToField: (fieldId: string) => void;
 };
 
-export function FormValidationSummary({ currentPage, showErrors, submitWait, formErrors, onNavigateToField }: FormValidationSummaryProps) {
+export function FormValidationSummary({ currentPage, showErrors, submitWait, blockedAttempts, formErrors, onNavigateToField }: FormValidationSummaryProps) {
     const errors = getErrors({ currentPage, showErrors, formErrors });
     const fileProblems = useUploadProgress('problems');
     const summaryRef = useRef<HTMLDivElement>(null);
@@ -29,12 +30,13 @@ export function FormValidationSummary({ currentPage, showErrors, submitWait, for
         }
     };
 
+    // Take focus on every blocked Next or Submit
     useEffect(() => {
-        if (!errors.valid && summaryRef.current) {
+        if (blockedAttempts && summaryRef.current) {
             summaryRef.current.setAttribute('tabindex', '-1');
             summaryRef.current.focus();
         }
-    }, [errors.valid]);
+    }, [blockedAttempts]);
 
     if (errors.valid && !fileProblems.length && !submitWait) {
         return null;

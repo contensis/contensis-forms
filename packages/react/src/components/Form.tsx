@@ -183,12 +183,14 @@ function ClientFormContainer(props: FormProps) {
         }
 
         const isLastPage = !!pageCount && pageIndex === pageCount - 1;
+        // Blocking a Next or Submit we count the attempt and this allows the validation summary to take focus each time
+        const block = (updates: Partial<FormState>) => setFormState((prev) => ({ ...prev, ...updates, blockedAttempts: prev.blockedAttempts + 1 }));
 
         if (!isLastPage) {
             const latestErrors = Form.validateFields(currentPage.fields, valueRef.current, form.language, localizations);
             const hasPageErrors = Form.pageHasErrors(currentPage, latestErrors, (field) => isActiveFileField(field, uploadManager));
             if (hasPageErrors || uploadManager?.hasBlockingFileErrors()) {
-                patchFormState({ errors: latestErrors, showErrors: true });
+                block({ errors: latestErrors, showErrors: true });
                 return;
             }
             setFormState((prev) => ({
@@ -202,7 +204,7 @@ function ClientFormContainer(props: FormProps) {
         }
 
         if (uploadManager?.hasActiveUploads()) {
-            patchFormState({ showErrors: false, submitWait: true });
+            block({ showErrors: false, submitWait: true });
             return;
         }
 
@@ -210,22 +212,23 @@ function ClientFormContainer(props: FormProps) {
         const latestErrors = Form.validate(form, latestValue, localizations);
 
         if (uploadManager?.hasBlockingFileErrors()) {
-            patchFormState({ errors: latestErrors, showErrors: true });
+            block({ errors: latestErrors, showErrors: true });
             return;
         }
 
         if (Form.pageHasErrors(currentPage, latestErrors)) {
-            patchFormState({ errors: latestErrors, showErrors: true });
+            block({ errors: latestErrors, showErrors: true });
             return;
         }
 
         const invalidPageIndex = pages.findIndex((page) => Form.pageHasErrors(page, latestErrors));
         if (invalidPageIndex >= 0) {
-            patchFormState({
+            // Keep first-field autofocus off on that page so the summary keeps focus.
+            block({
                 errors: latestErrors,
                 showErrors: true,
                 pageIndex: invalidPageIndex,
-                isInitialPageLoad: false
+                isInitialPageLoad: true
             });
             return;
         }
@@ -547,6 +550,7 @@ function ClientForm({
                         previousPage={previousPage}
                         onFormSubmit={onFormSubmit}
                         submitWait={formState.submitWait}
+                        blockedAttempts={formState.blockedAttempts}
                         onNavigateToField={onNavigateToField}
                     />
                 ) : null}

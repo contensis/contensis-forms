@@ -32,6 +32,7 @@ type FormLoaderProps = FormProps & {
     setInputValue: SetValue;
     setFocussed: SetFocussed;
     submitWait: boolean;
+    blockedAttempts: number;
     onNavigateToField: (fieldId: string) => void;
 };
 
@@ -60,6 +61,7 @@ export function FormLoader({
     showDescription,
     setFocussed,
     submitWait,
+    blockedAttempts,
     onNavigateToField
 }: FormLoaderProps) {
     if (isLoading) {
@@ -86,6 +88,7 @@ export function FormLoader({
                 formErrors={formErrors}
                 showErrors={showErrors}
                 submitWait={submitWait}
+                blockedAttempts={blockedAttempts}
                 inputRefs={inputRefs}
                 setFocussed={setFocussed}
                 setInputValue={setInputValue}

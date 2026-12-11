@@ -13,6 +13,7 @@ type FormCurrentPageProps = {
     formErrors: Dictionary<Nullable<Dictionary<ValidationError>>>;
     showErrors: boolean;
     submitWait: boolean;
+    blockedAttempts: number;
     inputRefs: Dictionary<MutableRefObject<any>>;
     hasFocus: boolean;
     setValue: SetValue;
@@ -30,6 +31,7 @@ export function FormCurrentPage({
     formErrors,
     showErrors,
     submitWait,
+    blockedAttempts,
     setFocussed,
     setInputValue,
     setValue,
@@ -48,7 +50,14 @@ export function FormCurrentPage({
                 )}
                 <Description className="form-current-page-description" description={currentPage.description} />
             </div>
-            <FormValidationSummary currentPage={currentPage} showErrors={showErrors} submitWait={submitWait} formErrors={formErrors} onNavigateToField={onNavigateToField} />
+            <FormValidationSummary
+                currentPage={currentPage}
+                showErrors={showErrors}
+                submitWait={submitWait}
+                blockedAttempts={blockedAttempts}
+                formErrors={formErrors}
+                onNavigateToField={onNavigateToField}
+            />
             <div className="form-fields-container">
                 {currentPage?.fields
                     ? currentPage.fields.map((field, index) => (
