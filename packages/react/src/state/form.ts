@@ -66,8 +66,8 @@ function getInitialValue(form: FormContentType, localizations: FormLocalizations
     };
 }
 
-function pageHasErrors(page: FormPage, errors: Dictionary<Nullable<Dictionary<ValidationError>>>, isIgnored?: (field: Field) => boolean) {
-    return !!page && !!page.fields.some((field) => !!errors?.[field.id] && !isIgnored?.(field));
+function pageHasErrors(page: FormPage, errors: Dictionary<Nullable<Dictionary<ValidationError>>>) {
+    return !!page && !!page.fields.some((field) => !!errors?.[field.id]);
 }
 
 export const Form = {

@@ -1,5 +1,5 @@
 import React, { FormEvent, FormEventHandler, MutableRefObject, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dictionary, Field, FileUploadItem, FormLocalizations, FormPage, Nullable, VersionStatus } from '../models';
+import { Dictionary, FileUploadItem, FormLocalizations, FormPage, Nullable, VersionStatus } from '../models';
 import { Api, DEFAULT_LANGUAGE, Errors, Fields, Form, Progress, Rules } from '../state';
 import { getFileValue, isFileField, isMultipleFileField, restoreFileItems } from '../state/files';
 import { getPageTitle } from '../state/localisations';
@@ -27,8 +27,16 @@ export function ContensisForm(props: FormProps) {
     return isClient ? <ClientFormContainer {...props} /> : null;
 }
 
-function isActiveFileField(field: Field, uploadManager: Nullable<FileUploadManager>) {
-    return !!uploadManager && uploadManager.hasActiveUploadsForField(field.id);
+/** Validates page fields before allowing navigation, ignoring file fields that are still uploading */
+function validatePage(
+    page: FormPage,
+    value: Dictionary<unknown>,
+    language: string,
+    localizations: FormLocalizations,
+    uploadManager: Nullable<FileUploadManager>
+) {
+    const fields = page.fields.filter((field) => !uploadManager?.hasActiveUploadsForField(field.id));
+    return Form.validateFields(fields, value, language, localizations);
 }
 
 function ClientFormContainer(props: FormProps) {
@@ -187,9 +195,7 @@ function ClientFormContainer(props: FormProps) {
         const block = (updates: Partial<FormState>) => setFormState((prev) => ({ ...prev, ...updates, blockedAttempts: prev.blockedAttempts + 1 }));
 
         if (!isLastPage) {
-            // A file field that is still uploading has no value yet, so leave it out of validation rather than report it as missing.
-            const fields = currentPage.fields.filter((field) => !isActiveFileField(field, uploadManager));
-            const latestErrors = Form.validateFields(fields, valueRef.current, form.language, localizations);
+            const latestErrors = validatePage(currentPage, valueRef.current, form.language, localizations, uploadManager);
             const hasPageErrors = Form.pageHasErrors(currentPage, latestErrors);
             if (hasPageErrors || uploadManager?.hasBlockingFileErrors()) {
                 block({ errors: latestErrors, showErrors: true });
@@ -410,8 +416,8 @@ function ClientForm({
         isSubmitted,
         originallyStartedAt
     } = formState;
-    const errorsRef = useRef(errors);
-    errorsRef.current = errors;
+    const valueRef = useRef(value);
+    valueRef.current = value;
     const pendingFocusFieldRef = useRef<Nullable<string>>(null);
     const isUploading = useUploadProgress('isUploading');
 
@@ -489,12 +495,10 @@ function ClientForm({
                         });
                     } else if (newState.pageIndex > pageIndex) {
                         // forward
-                        if (
-                            Form.pageHasErrors(currentPage, errorsRef.current, (field) => isActiveFileField(field, uploadManager)) ||
-                            uploadManager?.hasBlockingFileErrors()
-                        ) {
+                        const latestErrors = validatePage(currentPage, valueRef.current, form?.language || DEFAULT_LANGUAGE, localizations, uploadManager);
+                        if (Form.pageHasErrors(currentPage, latestErrors) || uploadManager?.hasBlockingFileErrors()) {
                             // current page not valid, or a file attachment on another page must be resolved first
-                            patchFormState({ showErrors: true });
+                            patchFormState({ errors: latestErrors, showErrors: true });
                         } else {
                             setFormState((prev) => ({
                                 ...prev,
@@ -507,7 +511,7 @@ function ClientForm({
                 }
             }
         },
-        [pageIndex, pages, currentPage, uploadManager]
+        [pageIndex, pages, currentPage, uploadManager, form, localizations]
     );
 
     useEffect(() => {
