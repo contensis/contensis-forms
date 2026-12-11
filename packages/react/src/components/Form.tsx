@@ -187,8 +187,10 @@ function ClientFormContainer(props: FormProps) {
         const block = (updates: Partial<FormState>) => setFormState((prev) => ({ ...prev, ...updates, blockedAttempts: prev.blockedAttempts + 1 }));
 
         if (!isLastPage) {
-            const latestErrors = Form.validateFields(currentPage.fields, valueRef.current, form.language, localizations);
-            const hasPageErrors = Form.pageHasErrors(currentPage, latestErrors, (field) => isActiveFileField(field, uploadManager));
+            // A file field that is still uploading has no value yet, so leave it out of validation rather than report it as missing.
+            const fields = currentPage.fields.filter((field) => !isActiveFileField(field, uploadManager));
+            const latestErrors = Form.validateFields(fields, valueRef.current, form.language, localizations);
+            const hasPageErrors = Form.pageHasErrors(currentPage, latestErrors);
             if (hasPageErrors || uploadManager?.hasBlockingFileErrors()) {
                 block({ errors: latestErrors, showErrors: true });
                 return;
