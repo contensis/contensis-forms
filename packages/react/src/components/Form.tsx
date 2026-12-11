@@ -429,7 +429,8 @@ function ClientForm({
             return;
         }
         pendingFocusFieldRef.current = fieldId;
-        patchFormState({ pageIndex: targetPageIndex, isInitialPageLoad: false });
+        // Treat field navigation as on initial load, keeping the page's first-field autofocus off to retain this field's focus.
+        patchFormState({ pageIndex: targetPageIndex, isInitialPageLoad: true });
     };
 
     useEffect(() => {
@@ -539,7 +540,7 @@ function ClientForm({
                         showDescription={showTitle}
                         formErrors={errors}
                         inputRefs={inputRefs}
-                        hasFocus={!isInitialPageLoad && !pendingFocusFieldRef.current}
+                        hasFocus={!isInitialPageLoad}
                         setValue={setValue}
                         setInputValue={setInputValue}
                         setFocussed={setFocussed}
