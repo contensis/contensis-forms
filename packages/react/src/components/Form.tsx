@@ -408,7 +408,7 @@ function ClientForm({
     const errorsRef = useRef(errors);
     errorsRef.current = errors;
     const pendingFocusFieldRef = useRef<Nullable<string>>(null);
-    const { isUploading } = useUploadProgress();
+    const isUploading = useUploadProgress('isUploading');
 
     useEffect(() => {
         if (formState.submitWait && !isUploading && !formState.isSubmitting) {

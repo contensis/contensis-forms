@@ -1,7 +1,7 @@
 import React, { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 import { DeepPartial, FormContentType, FormLocalizations, Nullable } from '../models';
 import { DEFAULT_LANGUAGE } from '../state/localisations';
-import { FileUploadManager, FileUploadProgressSource, IDLE_PROGRESS } from './useFileUploads';
+import { FileUploadManager, FileUploadProgress, FileUploadProgressSource, IDLE_PROGRESS } from './useFileUploads';
 
 type UploadContextValue = {
     manager: Nullable<FileUploadManager>;
@@ -176,15 +176,20 @@ export function useUploadContext() {
     return useContext(FormRenderContext).upload;
 }
 
-export function useUploadProgress() {
+/**
+ * Takes one key and subscribes the component to a single upload progress value.
+ * This prevents all subscribers re-rendering on every progress tick.
+ * To read several values, call it once per key.
+ */
+export function useUploadProgress<K extends keyof FileUploadProgress>(key: K) {
     const { progress } = useUploadContext();
-    const [snapshot, setSnapshot] = useState(progress.getSnapshot);
+    const [value, setValue] = useState(() => progress.getSnapshot()[key]);
     useEffect(() => {
-        const update = () => setSnapshot(progress.getSnapshot());
+        const update = () => setValue(progress.getSnapshot()[key]);
         update();
         return progress.subscribe(update);
-    }, [progress]);
-    return snapshot;
+    }, [progress, key]);
+    return value;
 }
 
 function deepMergeLocalisations<T>(source: T, partial: DeepPartial<T>) {

@@ -14,7 +14,7 @@ type FormValidationSummaryProps = {
 
 export function FormValidationSummary({ currentPage, showErrors, submitWait, formErrors, onNavigateToField }: FormValidationSummaryProps) {
     const errors = getErrors({ currentPage, showErrors, formErrors });
-    const { problems: fileProblems } = useUploadProgress();
+    const fileProblems = useUploadProgress('problems');
     const summaryRef = useRef<HTMLDivElement>(null);
     const { localizations } = useContext(FormRenderContext);
 

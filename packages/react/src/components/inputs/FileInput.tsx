@@ -37,7 +37,7 @@ function getStatusText(item: FileUploadItem, percentages: Record<string, number>
 export function FileInput({ inputValue, field, onFocus, onBlur, ...attrs }: FormInputProps) {
     const { localizations } = useContext(FormRenderContext);
     const { manager } = useUploadContext();
-    const percentages = useUploadProgress().percentages;
+    const percentages = useUploadProgress('percentages');
     const items = useMemo(() => getFileItems(inputValue), [inputValue]);
     const multiple = isMultipleFileField(field);
     const accept = getAccept(field.validations?.allowedFileTypes?.types);
