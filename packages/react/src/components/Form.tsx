@@ -1,7 +1,7 @@
 import React, { FormEvent, FormEventHandler, MutableRefObject, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dictionary, Field, FileUploadItem, FormLocalizations, FormPage, Nullable, VersionStatus } from '../models';
 import { Api, DEFAULT_LANGUAGE, Errors, Fields, Form, Progress, Rules } from '../state';
-import { getFileValue, isMultipleFileField, restoreFileItems } from '../state/files';
+import { getFileValue, isFileField, isMultipleFileField, restoreFileItems } from '../state/files';
 import { getPageTitle } from '../state/localisations';
 import { getFormSubmitContext } from '../state/submit-context';
 import { FormConfirmation } from './FormConfirmation';
@@ -122,7 +122,7 @@ function ClientFormContainer(props: FormProps) {
                 const restoredItems: Dictionary<FileUploadItem[]> = {};
                 Object.keys(fileRefs || {}).forEach((fieldId) => {
                     const field = form.fields.find((current) => current.id === fieldId);
-                    if (!field) {
+                    if (!field || !isFileField(field)) {
                         return;
                     }
                     const multiple = isMultipleFileField(field);
