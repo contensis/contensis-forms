@@ -200,44 +200,11 @@ export function createRejectedFileItem(file: File, localId: string, error: strin
     };
 }
 
-export function applyUploadResponse(items: FileUploadItem[], batchIds: string[], uploaded: UploadedFile[], failedMessage: string): FileUploadItem[] {
-    const batch = batchIds.map((id) => items.find((item) => item.localId === id)).filter((item): item is FileUploadItem => !!item);
-    const remaining = [...uploaded];
-    const matches = new Map<string, UploadedFile>();
-
-    batch.forEach((item) => {
-        const index = remaining.findIndex((file) => file?.properties?.filename === item.name && file?.properties?.fileSize === item.size);
-        if (index >= 0) {
-            matches.set(item.localId, remaining.splice(index, 1)[0]);
-        }
-    });
-
-    batch
-        .filter((item) => !matches.has(item.localId))
-        .forEach((item) => {
-            const next = remaining.shift();
-            if (next) {
-                matches.set(item.localId, next);
-            }
-        });
-
-    return items.map((item) => {
-        if (batchIds.indexOf(item.localId) < 0) {
-            return item;
-        }
-        const uploadedFile = matches.get(item.localId);
-        if (!uploadedFile?.id) {
-            return { ...item, status: 'error', error: failedMessage };
-        }
-        return {
-            ...item,
-            status: 'complete',
-            file: undefined,
-            fileId: uploadedFile.id,
-            expiry: uploadedFile.expiry,
-            scanState: uploadedFile.scanState,
-            error: undefined
-        };
+export function applyUploadResponse(items: FileUploadItem[], localId: string, uploaded: UploadedFile): FileUploadItem[] {
+    return items.map((item): FileUploadItem => {
+        return item.localId === localId
+            ? { ...item, status: 'complete', file: undefined, fileId: uploaded.id, expiry: uploaded.expiry, scanState: uploaded.scanState, error: undefined }
+            : item;
     });
 }
 
@@ -336,9 +303,9 @@ export function hasBlockingItems(items: FileUploadItem[]): boolean {
     return items.some(isBlockingItem);
 }
 
-export function markItemsFailed(items: FileUploadItem[], localIds: string[], message: string): FileUploadItem[] {
+export function markItemFailed(items: FileUploadItem[], localId: string, message: string): FileUploadItem[] {
     return items.map((item): FileUploadItem => {
-        return localIds.indexOf(item.localId) >= 0 ? { ...item, status: 'error', error: message } : item;
+        return item.localId === localId ? { ...item, status: 'error', error: message } : item;
     });
 }
 

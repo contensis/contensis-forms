@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Dictionary, Field, FileUploadItem, FileUploadProblem, FormContentType, FormLocalizations, Nullable } from '../models';
+import { Dictionary, Field, FileUploadItem, FileUploadProblem, FormContentType, FormLocalizations, Nullable, UploadedFile } from '../models';
 import { Api, DEFAULT_LANGUAGE, Progress } from '../state';
 import {
     applyUploadResponse,
@@ -16,7 +16,7 @@ import {
     isMultipleFileField,
     isSameFileValue,
     markExpiredItems,
-    markItemsFailed,
+    markItemFailed,
     validateFileSelection
 } from '../state/files';
 import { SetValue } from './models';
@@ -270,20 +270,20 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             }
             activeRef.current = null;
             clearPercent(entry.localId);
-            setItems(entry.fieldId, markItemsFailed(getItems(entry.fieldId), [entry.localId], failureMessage()));
+            setItems(entry.fieldId, markItemFailed(getItems(entry.fieldId), entry.localId, failureMessage()));
             refreshProgress();
             persist();
             pump();
         }
 
-        function completeUpload(entry: FileUploadQueueEntry, uploaded: Parameters<typeof applyUploadResponse>[2]) {
+        function completeUpload(entry: FileUploadQueueEntry, uploaded: UploadedFile) {
             const active = activeRef.current;
             if (!mountedRef.current || active?.fieldId !== entry.fieldId || active.localId !== entry.localId) {
                 return;
             }
             activeRef.current = null;
             clearPercent(entry.localId);
-            setItems(entry.fieldId, applyUploadResponse(getItems(entry.fieldId), [entry.localId], uploaded, failureMessage()));
+            setItems(entry.fieldId, applyUploadResponse(getItems(entry.fieldId), entry.localId, uploaded));
             refreshProgress();
             persist();
             pump();

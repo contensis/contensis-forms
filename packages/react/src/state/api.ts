@@ -225,7 +225,7 @@ function parseUploadError(xhr: XMLHttpRequest) {
     return uploadFailure(xhr.status, xhr.statusText, getUploadErrorMessage(error, xhr), error);
 }
 
-function uploadFormFile({ apiUrl, projectId, formId }: UploadFormFileParams, file: File, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<UploadedFile[]> {
+function uploadFormFile({ apiUrl, projectId, formId }: UploadFormFileParams, file: File, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<UploadedFile> {
     return new Promise((resolve, reject) => {
         const formData = new FormData();
         formData.append('file', file, file.name);
@@ -259,18 +259,12 @@ function uploadFormFile({ apiUrl, projectId, formId }: UploadFormFileParams, fil
             if (xhr.status >= 200 && xhr.status < 300) {
                 try {
                     const body: unknown = JSON.parse(xhr.responseText);
-                    const uploaded: unknown[] = Array.isArray(body) ? body : [body];
-                    if (
-                        !uploaded.length ||
-                        uploaded.some((item) => {
-                            const uploadedFile = item as Nullable<UploadedFile>;
-                            return !uploadedFile || typeof uploadedFile.id !== 'string' || !uploadedFile.id;
-                        })
-                    ) {
+                    const uploaded = (Array.isArray(body) ? (body.length === 1 ? body[0] : null) : body) as Nullable<UploadedFile>;
+                    if (!uploaded || typeof uploaded.id !== 'string' || !uploaded.id) {
                         throw new Error('Unexpected upload response');
                     }
                     onProgress(100);
-                    settle(() => resolve(uploaded as UploadedFile[]));
+                    settle(() => resolve(uploaded));
                 } catch (e) {
                     settle(() => reject(uploadFailure(xhr.status, xhr.statusText, 'The upload response was not valid', e)));
                 }
