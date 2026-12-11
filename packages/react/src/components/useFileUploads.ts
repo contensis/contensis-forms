@@ -41,7 +41,10 @@ export type FileUploadManager = {
     remove: (fieldId: string, localId: string) => void;
     retry: (fieldId: string, localId: string) => void;
     restore: (fieldId: string, items: FileUploadItem[]) => void;
+    /** Stops uploads and removes every row and file value (form load). */
     clear: () => void;
+    /** Stops uploads and removes only unfinished (queued or uploading) rows, leaving values untouched (after submit). */
+    reset: () => void;
     hasActiveUploads: () => boolean;
     hasActiveUploadsForField: (fieldId: string) => boolean;
     /** Checks expiry from current time and flags lapsed rows. */
@@ -410,13 +413,19 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             refreshProgress();
         }
 
-        function clear() {
+        /** Empties the queue and aborts the upload in flight. */
+        function stopQueue() {
             queueRef.current = [];
             const active = activeRef.current;
             activeRef.current = null;
             active?.controller.abort();
             percentagesRef.current = {};
             lastRefsRef.current = '';
+        }
+
+        /** Stops uploads and removes every row and file value (form load). */
+        function clear() {
+            stopQueue();
             const fieldIds = Object.keys(itemsRef.current);
             itemsRef.current = {};
             fieldIds.forEach((fieldId) => {
@@ -424,6 +433,24 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
                     writeFieldValue(fieldId, []);
                 } else {
                     latest.current.setInputValue(fieldId, []);
+                }
+            });
+            refreshProgress();
+        }
+
+        /**
+         * Stops uploads and removes only unfinished (queued or uploading) rows, leaving values untouched (after submit).
+         * Submit is held until uploads are finished, a row is unfinished if a file was picked after the submit was in flight.
+         */
+        function reset() {
+            stopQueue();
+            Object.keys(itemsRef.current).forEach((fieldId) => {
+                const items = getItems(fieldId);
+                const settled = items.filter((item) => !isActiveItem(item));
+                if (settled.length !== items.length) {
+                    // Display state only: writing a value here would let autosave re-save the submitted response.
+                    itemsRef.current = { ...itemsRef.current, [fieldId]: settled };
+                    latest.current.setInputValue(fieldId, settled);
                 }
             });
             refreshProgress();
@@ -465,6 +492,7 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             retry,
             restore,
             clear,
+            reset,
             hasActiveUploads,
             hasActiveUploadsForField,
             hasBlockingFileErrors

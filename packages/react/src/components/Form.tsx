@@ -254,7 +254,7 @@ function ClientFormContainer(props: FormProps) {
             });
             const success = await (onSubmitSuccess ? onSubmitSuccess(result, form) : true);
             Progress.reset(form);
-            uploadManager?.clear();
+            uploadManager?.reset();
             if (success) {
                 if (Rules.isConfirmationRuleReturnUri(result?.confirmation)) {
                     window.location.assign(result.confirmation.link.sys.uri);
