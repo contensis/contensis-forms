@@ -20,6 +20,29 @@ export type SaveFormResponseParams = ApiParams & {
 
 export type FormResponse = Dictionary<unknown>;
 
+export type UploadFormFileParams = {
+    apiUrl: string;
+    projectId: string;
+    formId: string;
+};
+
+export type UploadedFileProperties = {
+    fileExtension: string;
+    filename: string;
+    fileSize: number;
+    mimeType: string;
+    md5: string;
+};
+
+export type UploadedFile = {
+    id: string;
+    expiry: string;
+    uploadedBy: string;
+    properties: UploadedFileProperties;
+    metadata: unknown[];
+    scanState: string;
+};
+
 export type FormContentType = {
     id: string;
     name: string;
@@ -93,6 +116,25 @@ type FormLocalizations = {
     validationDataFormatPhone: Nullable<string>;
     validationDataFormatTime: Nullable<string>;
     validationDataFormatUrl: Nullable<string>;
+    fileStatusQueued: Nullable<string>;
+    fileStatusComplete: Nullable<string>;
+    fileStatusError: Nullable<string>;
+    fileStatusExpired: Nullable<string>;
+    fileActionsCancel: Nullable<string>;
+    fileActionsRemove: Nullable<string>;
+    fileActionsRetry: Nullable<string>;
+    fileUploadFailed: Nullable<string>;
+    fileProgressPercent: Nullable<string>;
+    fileProgressLabel: Nullable<string>;
+    fileProgressWait: Nullable<string>;
+    fileValidationInvalid: Nullable<string>;
+    fileValidationRequired: Nullable<string>;
+    fileValidationAllowedFileTypes: Nullable<string>;
+    fileValidationMaxFileSize: Nullable<string>;
+    fileValidationMaxTotalFileSize: Nullable<string>;
+    fileValidationMaxUploadSize: Nullable<string>;
+    fileValidationEmptyFile: Nullable<string>;
+    fileValidationExpired: Nullable<string>;
     validationMinCountZero: Nullable<string>;
     validationMinCountOne: Nullable<string>;
     validationMinCountTwo: Nullable<string>;
@@ -140,9 +182,9 @@ export type FormProperties = {
     mode?: 'survey';
 };
 
-export type FieldDataType = 'boolean' | 'dateTime' | 'decimal' | 'integer' | 'string' | 'stringArray';
+export type FieldDataType = 'boolean' | 'dateTime' | 'decimal' | 'integer' | 'object' | 'objectArray' | 'string' | 'stringArray';
 
-export type FieldDataFormat = 'email' | 'phone' | 'reference' | 'time' | 'url';
+export type FieldDataFormat = 'email' | 'fileattachment' | 'phone' | 'reference' | 'time' | 'url';
 
 export type FieldEditorId =
     | 'datetime'
@@ -174,6 +216,9 @@ export type FieldValidations = {
     regex?: Nullable<FieldValidation & { pattern: string }>;
     allowedValue?: Nullable<FieldValidationWithValue<any>>;
     allowedValues?: Nullable<FieldValidation & AllowedValues>;
+    allowedFileTypes?: Nullable<FieldValidation & { types: string[] }>;
+    maxFileSize?: Nullable<FieldValidationWithValue<number>>;
+    maxTotalFileSize?: Nullable<FieldValidationWithValue<number>>;
     pastDateTime?: Nullable<FieldValidation>;
 };
 

@@ -1,10 +1,11 @@
 import { DateTime } from './dates';
-import type { Dictionary, FormContentType, Nullable } from '../models';
+import { filterFileRefsByField } from './files';
+import type { Dictionary, FormContentType, Nullable, StoredFileRef } from '../models';
 
 const AUTO_SAVE_PROGRESS_EXPIRY_DAYS = 30;
 const STORAGE_KEY_PREFIX = 'contensis-form';
 
-type StorageKey = 'session' | 'started' | 'resumed' | 'expiry' | 'value';
+type StorageKey = 'session' | 'started' | 'resumed' | 'expiry' | 'value' | 'fileRefs';
 
 interface IFormLocalStorage {
     session: Nullable<string>;
@@ -12,6 +13,7 @@ interface IFormLocalStorage {
     resumed: Nullable<string>;
     expiry: Nullable<string>;
     value: Nullable<Dictionary<unknown>>;
+    fileRefs: Nullable<Dictionary<StoredFileRef[]>>;
 }
 
 function storage(form: FormContentType) {
@@ -68,6 +70,11 @@ function autoSave(form: FormContentType, value: Dictionary<unknown>, originallyS
     }
 }
 
+function saveFileRefs(form: FormContentType, fileRefs: Dictionary<StoredFileRef[]>) {
+    if (!form?.id || !form.properties?.autoSaveProgress) return;
+    storage(form).set('fileRefs', fileRefs);
+}
+
 function reset(form: FormContentType) {
     if (form?.id) {
         storage(form).clear();
@@ -87,7 +94,7 @@ function load(form: FormContentType) {
         } else {
             // Clear any previous context if autoSaveProgress is not enabled
             state.clear();
-            //state.remove('started');
+            return { originallyStartedAt: null };
         }
         const expiry = state.expiry;
         const d = DateTime.getNowDateTime();
@@ -95,6 +102,7 @@ function load(form: FormContentType) {
             try {
                 return {
                     value: state.value,
+                    fileRefs: filterFileRefsByField(state.fileRefs),
                     originallyStartedAt
                 };
             } catch {}
@@ -128,6 +136,7 @@ function getContext(form: FormContentType) {
 
 export const Progress = {
     autoSave,
+    saveFileRefs,
     reset,
     load,
     loadQuery,

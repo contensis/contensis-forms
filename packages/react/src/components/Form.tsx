@@ -1,11 +1,13 @@
-import React, { FormEvent, FormEventHandler, MutableRefObject, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { FormLocalizations, FormPage, Nullable, VersionStatus } from '../models';
-import { Api, Errors, Fields, Form, Progress, Rules } from '../state';
+import React, { FormEvent, FormEventHandler, MutableRefObject, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dictionary, FileUploadItem, FormLocalizations, FormPage, Nullable, VersionStatus } from '../models';
+import { Api, DEFAULT_LANGUAGE, Errors, Fields, Form, Progress, Rules } from '../state';
+import { getFileValue, isFileField, isMultipleFileField, restoreFileItems } from '../state/files';
 import { getPageTitle } from '../state/localisations';
 import { getFormSubmitContext } from '../state/submit-context';
 import { FormConfirmation } from './FormConfirmation';
 import { FormLoader } from './FormLoader';
-import { DEFAULT_LANGUAGE, DEFAULT_LOCALIZATIONS, FormRenderContextProvider, mergeLocalizations } from './FormRenderContext';
+import { DEFAULT_LOCALIZATIONS, FormRenderContextProvider, mergeLocalizations, useUploadContext, useUploadProgress } from './FormRenderContext';
+import { FileUploadManager, useFileUploads } from './useFileUploads';
 import {
     FormHistory,
     FormState,
@@ -23,6 +25,18 @@ export function ContensisForm(props: FormProps) {
     const [isClient, setIsClient] = useState(false);
     useEffect(() => setIsClient(true), []);
     return isClient ? <ClientFormContainer {...props} /> : null;
+}
+
+/** Validates page fields before allowing navigation, ignoring file fields that are still uploading */
+function validatePage(
+    page: FormPage,
+    value: Dictionary<unknown>,
+    language: string,
+    localizations: FormLocalizations,
+    uploadManager: Nullable<FileUploadManager>
+) {
+    const fields = page.fields.filter((field) => !uploadManager?.hasActiveUploadsForField(field.id));
+    return Form.validateFields(fields, value, language, localizations);
 }
 
 function ClientFormContainer(props: FormProps) {
@@ -49,127 +63,19 @@ function ClientFormContainer(props: FormProps) {
     const [formState, setFormState, patchFormState] = useFormState();
 
     const { errors, form, pageIndex, value } = formState;
+    const valueRef = useRef<Dictionary<unknown>>(value);
+    valueRef.current = value;
+    const submittingRef = useRef(false);
 
     const pages: FormPage[] = useMemo(() => Form.getPages(form), [form]);
     const pageCount = pages.length;
     const currentPage = pages[pageIndex];
     const currentPageHasError = Form.pageHasErrors(currentPage, errors);
 
-    useEffect(() => {
-        async function loadForm(signal: AbortSignal) {
-            const params = { apiUrl: apiUrl || '', projectId, formId, language: language || null, versionStatus: versionStatus || 'published' };
-            try {
-                const form = await Api.getForm(params, signal);
-
-                const localizations = mergeLocalizations(localizationOverrides, form);
-                setLocalizations(localizations);
-
-                let { initialValue, originallyStartedAt } = Form.getInitialValue(form, localizations);
-
-                initialValue = await (onPopulate ? onPopulate(initialValue, form) : initialValue);
-                const initialErrors = Form.validate(form, initialValue, localizations);
-
-                patchFormState({
-                    form,
-                    isLoading: false,
-                    apiError: null,
-                    pageIndex: 0,
-                    isInitialPageLoad: true,
-                    value: initialValue,
-                    inputValue: Form.getInputValue(form, initialValue),
-                    showErrors: false,
-                    errors: initialErrors,
-                    originallyStartedAt
-                });
-            } catch (apiError) {
-                if (!signal.aborted) {
-                    if (onLoadError) {
-                        onLoadError(apiError, params);
-                    }
-                    patchFormState({
-                        isLoading: false,
-                        apiError
-                    });
-                }
-            }
-        }
-
-        patchFormState({ isLoading: true });
-        const controller = new AbortController();
-        loadForm(controller.signal);
-        return () => {
-            controller.abort();
-        };
-    }, [apiUrl, projectId, formId, language, versionStatus, localizationOverrides]);
-
-    const onFormSubmit = async (e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        if (!form) {
-            return;
-        }
-
-        if (currentPageHasError) {
-            patchFormState({ showErrors: true });
-            return;
-        }
-
-        const isLastPage = !!pageCount && pageIndex === pageCount - 1;
-        if (!isLastPage) {
-            setFormState((prev) => ({
-                ...prev,
-                showErrors: false,
-                pageIndex: prev.pageIndex + 1,
-                isInitialPageLoad: false
-            }));
-            return;
-        }
-
-        patchFormState({ showErrors: false });
-        const formResponse = await (onSubmit ? onSubmit(value, form) : value);
-        if (!formResponse) {
-            return;
-        }
-
-        if (form.properties?.context?.enabled) {
-            formResponse.sys = { context: getFormSubmitContext(form) };
-        }
-
-        try {
-            const result = await Api.saveFormResponse({
-                apiUrl: apiUrl || '',
-                projectId,
-                formId,
-                language: language || null,
-                versionStatus: versionStatus || 'published',
-                formVersionNo: form?.version?.versionNo || '',
-                captcha: form?.properties?.captcha,
-                formResponse
-            });
-            const success = await (onSubmitSuccess ? onSubmitSuccess(result, form) : true);
-            Progress.reset(form);
-            if (success) {
-                if (Rules.isConfirmationRuleReturnUri(result?.confirmation)) {
-                    window.location.assign(result.confirmation.link.sys.uri);
-                } else {
-                    patchFormState({
-                        isSubmitted: true,
-                        formResponse: result.form,
-                        confirmationRule: result.confirmation
-                    });
-                }
-            }
-        } catch (e) {
-            const handleSubmitError = await (onSubmitError ? onSubmitError(e, form) : true);
-            if (handleSubmitError) {
-                Errors.handleError(e);
-                patchFormState({ apiError: e });
-            }
-        }
-    };
-
     const setValue = (id: string, value: unknown) => {
         const field = form?.fields.find((f) => f.id === id);
         if (field) {
+            valueRef.current = { ...valueRef.current, [id]: value };
             setFormState((prev) => {
                 const fieldErrors = Fields.validate(field, value, form?.language || DEFAULT_LANGUAGE, localizations);
                 const newValue = { ...prev.value, [id]: value };
@@ -196,6 +102,193 @@ function ClientFormContainer(props: FormProps) {
         }
     };
 
+    const { manager: uploadManager, progress: uploadProgress } = useFileUploads({
+        apiUrl: apiUrl || null,
+        projectId,
+        formId,
+        form,
+        localizations,
+        value,
+        setValue,
+        setInputValue
+    });
+
+    useEffect(() => {
+        async function loadForm(signal: AbortSignal) {
+            const params = { apiUrl: apiUrl || '', projectId, formId, language: language || null, versionStatus: versionStatus || 'published' };
+            uploadManager.clear();
+            try {
+                const form = await Api.getForm(params, signal);
+
+                const localizations = mergeLocalizations(localizationOverrides, form);
+                setLocalizations(localizations);
+
+                let { initialValue, originallyStartedAt, fileRefs } = Form.getInitialValue(form, localizations);
+
+                initialValue = await (onPopulate ? onPopulate(initialValue, form) : initialValue);
+
+                const restoredItems: Dictionary<FileUploadItem[]> = {};
+                Object.keys(fileRefs || {}).forEach((fieldId) => {
+                    const field = form.fields.find((current) => current.id === fieldId);
+                    if (!field || !isFileField(field)) {
+                        return;
+                    }
+                    const multiple = isMultipleFileField(field);
+                    const refs = fileRefs?.[fieldId] || [];
+                    const items = restoreFileItems(multiple ? refs : refs.slice(0, 1));
+                    if (!items.length) {
+                        return;
+                    }
+                    restoredItems[fieldId] = items;
+                    initialValue = { ...initialValue, [fieldId]: getFileValue(items, multiple) };
+                    uploadManager.restore(fieldId, items);
+                });
+
+                const initialInputValue = Form.getInputValue(form, initialValue);
+                Object.keys(restoredItems).forEach((fieldId) => {
+                    initialInputValue[fieldId] = restoredItems[fieldId];
+                });
+                const initialErrors = Form.validate(form, initialValue, localizations);
+                valueRef.current = initialValue;
+
+                patchFormState({
+                    form,
+                    isLoading: false,
+                    apiError: null,
+                    pageIndex: 0,
+                    isInitialPageLoad: true,
+                    value: initialValue,
+                    inputValue: initialInputValue,
+                    showErrors: false,
+                    errors: initialErrors,
+                    originallyStartedAt
+                });
+            } catch (apiError) {
+                if (!signal.aborted) {
+                    if (onLoadError) {
+                        onLoadError(apiError, params);
+                    }
+                    patchFormState({
+                        isLoading: false,
+                        apiError
+                    });
+                }
+            }
+        }
+
+        patchFormState({ isLoading: true });
+        const controller = new AbortController();
+        loadForm(controller.signal);
+        return () => {
+            controller.abort();
+        };
+    }, [apiUrl, projectId, formId, language, versionStatus, localizationOverrides, uploadManager]);
+
+    const onFormSubmit = async (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (!form || submittingRef.current) {
+            return;
+        }
+
+        const isLastPage = !!pageCount && pageIndex === pageCount - 1;
+        // Blocking a Next or Submit we count the attempt and this allows the validation summary to take focus each time
+        const block = (updates: Partial<FormState>) => setFormState((prev) => ({ ...prev, ...updates, blockedAttempts: prev.blockedAttempts + 1 }));
+
+        if (!isLastPage) {
+            const latestErrors = validatePage(currentPage, valueRef.current, form.language, localizations, uploadManager);
+            const hasPageErrors = Form.pageHasErrors(currentPage, latestErrors);
+            if (hasPageErrors || uploadManager?.hasBlockingFileErrors()) {
+                block({ errors: latestErrors, showErrors: true });
+                return;
+            }
+            setFormState((prev) => ({
+                ...prev,
+                errors: latestErrors,
+                showErrors: false,
+                pageIndex: prev.pageIndex + 1,
+                isInitialPageLoad: false
+            }));
+            return;
+        }
+
+        if (uploadManager?.hasActiveUploads()) {
+            block({ showErrors: false, submitWait: true });
+            return;
+        }
+
+        const latestValue = valueRef.current;
+        const latestErrors = Form.validate(form, latestValue, localizations);
+
+        if (uploadManager?.hasBlockingFileErrors()) {
+            block({ errors: latestErrors, showErrors: true });
+            return;
+        }
+
+        if (Form.pageHasErrors(currentPage, latestErrors)) {
+            block({ errors: latestErrors, showErrors: true });
+            return;
+        }
+
+        const invalidPageIndex = pages.findIndex((page) => Form.pageHasErrors(page, latestErrors));
+        if (invalidPageIndex >= 0) {
+            // Keep first-field autofocus off on that page so the summary keeps focus.
+            block({
+                errors: latestErrors,
+                showErrors: true,
+                pageIndex: invalidPageIndex,
+                isInitialPageLoad: true
+            });
+            return;
+        }
+
+        submittingRef.current = true;
+        patchFormState({ errors: latestErrors, showErrors: false, isSubmitting: true });
+        try {
+            const formResponse = await (onSubmit ? onSubmit(latestValue, form) : latestValue);
+            if (!formResponse) {
+                return;
+            }
+
+            if (form.properties?.context?.enabled) {
+                formResponse.sys = { context: getFormSubmitContext(form) };
+            }
+
+            const result = await Api.saveFormResponse({
+                apiUrl: apiUrl || '',
+                projectId,
+                formId,
+                language: language || null,
+                versionStatus: versionStatus || 'published',
+                formVersionNo: form?.version?.versionNo || '',
+                captcha: form?.properties?.captcha,
+                formResponse
+            });
+            const success = await (onSubmitSuccess ? onSubmitSuccess(result, form) : true);
+            Progress.reset(form);
+            uploadManager?.reset();
+            if (success) {
+                if (Rules.isConfirmationRuleReturnUri(result?.confirmation)) {
+                    window.location.assign(result.confirmation.link.sys.uri);
+                } else {
+                    patchFormState({
+                        isSubmitted: true,
+                        formResponse: result.form,
+                        confirmationRule: result.confirmation
+                    });
+                }
+            }
+        } catch (e) {
+            const handleSubmitError = await (onSubmitError ? onSubmitError(e, form) : true);
+            if (handleSubmitError) {
+                Errors.handleError(e);
+                patchFormState({ apiError: e });
+            }
+        } finally {
+            submittingRef.current = false;
+            patchFormState({ isSubmitting: false });
+        }
+    };
+
     const setFocussed = (_id: string, _focussed: boolean) => {
         // setFocussed((prev) => {
         //     if (focussed) {
@@ -216,7 +309,13 @@ function ClientFormContainer(props: FormProps) {
     };
 
     return (
-        <FormRenderContextProvider language={form?.language || language} headingLevel={headingLevel} localizations={localizations}>
+        <FormRenderContextProvider
+            language={form?.language || language}
+            headingLevel={headingLevel}
+            localizations={localizations}
+            uploadManager={uploadManager}
+            uploadProgress={uploadProgress}
+        >
             <ClientForm
                 apiUrl={apiUrl}
                 currentPage={currentPage}
@@ -298,6 +397,7 @@ function ClientForm({
     //const { localizations: defaultLocalizations } = useContext(FormRenderContext);
     //const [formState, setFormState, patchFormState] = useFormState();
     const formHtmlId = useFormHtmlId(formId);
+    const { manager: uploadManager } = useUploadContext();
 
     const {
         defaultPageTitle,
@@ -316,8 +416,42 @@ function ClientForm({
         isSubmitted,
         originallyStartedAt
     } = formState;
+    const valueRef = useRef(value);
+    valueRef.current = value;
+    const pendingFocusFieldRef = useRef<Nullable<string>>(null);
+    const isUploading = useUploadProgress('isUploading');
+
+    useEffect(() => {
+        if (formState.submitWait && !isUploading && !formState.isSubmitting) {
+            patchFormState({ submitWait: false });
+        }
+    }, [formState.submitWait, formState.isSubmitting, isUploading, patchFormState]);
 
     const inputRefs = useMemo(() => Fields.reduceFields(form, (): MutableRefObject<any> => ({ current: undefined })), [form]);
+
+    // Error-summary links can target a field on another page: switch page, then focus once its ref mounts.
+    const onNavigateToField = (fieldId: string) => {
+        const targetPageIndex = pages.findIndex((page) => page.fields.some((field) => field.id === fieldId));
+        if (targetPageIndex < 0) {
+            return;
+        }
+        if (targetPageIndex === pageIndex) {
+            inputRefs[fieldId]?.current?.focus();
+            return;
+        }
+        pendingFocusFieldRef.current = fieldId;
+        // Treat field navigation as on initial load, keeping the page's first-field autofocus off to retain this field's focus.
+        patchFormState({ pageIndex: targetPageIndex, isInitialPageLoad: true });
+    };
+
+    useEffect(() => {
+        const fieldId = pendingFocusFieldRef.current;
+        if (!fieldId || !inputRefs[fieldId]?.current) {
+            return;
+        }
+        pendingFocusFieldRef.current = null;
+        inputRefs[fieldId]?.current?.focus();
+    }, [pageIndex, inputRefs]);
 
     const pageTitle = getPageTitle(defaultPageTitle, currentPage?.title, currentPage?.pageNo, pageCount, showErrors && currentPageHasError, localizations);
 
@@ -361,9 +495,10 @@ function ClientForm({
                         });
                     } else if (newState.pageIndex > pageIndex) {
                         // forward
-                        if (currentPageHasError) {
-                            // current page not valid
-                            patchFormState({ showErrors: true });
+                        const latestErrors = validatePage(currentPage, valueRef.current, form?.language || DEFAULT_LANGUAGE, localizations, uploadManager);
+                        if (Form.pageHasErrors(currentPage, latestErrors) || uploadManager?.hasBlockingFileErrors()) {
+                            // current page not valid, or a file attachment on another page must be resolved first
+                            patchFormState({ errors: latestErrors, showErrors: true });
                         } else {
                             setFormState((prev) => ({
                                 ...prev,
@@ -376,7 +511,7 @@ function ClientForm({
                 }
             }
         },
-        [pageIndex, pages, currentPageHasError]
+        [pageIndex, pages, currentPage, uploadManager, form, localizations]
     );
 
     useEffect(() => {
@@ -420,6 +555,9 @@ function ClientForm({
                         setFocussed={setFocussed}
                         previousPage={previousPage}
                         onFormSubmit={onFormSubmit}
+                        submitWait={formState.submitWait}
+                        blockedAttempts={formState.blockedAttempts}
+                        onNavigateToField={onNavigateToField}
                     />
                 ) : null}
                 {!!confirmationRule && !!formResponse ? <FormConfirmation rule={confirmationRule} formResponse={formResponse} /> : null}

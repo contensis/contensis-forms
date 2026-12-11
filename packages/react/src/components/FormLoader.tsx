@@ -1,6 +1,8 @@
 import React, { FormEventHandler, MutableRefObject, useContext } from 'react';
 import { Dictionary, FormContentType, FormPage, Nullable, ValidationError } from '../models';
 import { Api, Captcha, Version } from '../state';
+import { isFileField } from '../state/files';
+import { FileUploadStatus } from './FileUploadStatus';
 import { FormButtons } from './FormButtons';
 import { FormCurrentPage } from './FormCurrentPage';
 import { FormProgress } from './FormProgress';
@@ -31,6 +33,9 @@ type FormLoaderProps = FormProps & {
     setValue: SetValue;
     setInputValue: SetValue;
     setFocussed: SetFocussed;
+    submitWait: boolean;
+    blockedAttempts: number;
+    onNavigateToField: (fieldId: string) => void;
 };
 
 export function FormLoader({
@@ -56,7 +61,10 @@ export function FormLoader({
     setInputValue,
     showTitle,
     showDescription,
-    setFocussed
+    setFocussed,
+    submitWait,
+    blockedAttempts,
+    onNavigateToField
 }: FormLoaderProps) {
     if (isLoading) {
         return loading || <FormLoading />;
@@ -81,14 +89,18 @@ export function FormLoader({
                 formInputValue={formInputValue}
                 formErrors={formErrors}
                 showErrors={showErrors}
+                submitWait={submitWait}
+                blockedAttempts={blockedAttempts}
                 inputRefs={inputRefs}
                 setFocussed={setFocussed}
                 setInputValue={setInputValue}
                 setValue={setValue}
                 showTitle={pageCount > 1}
                 hasFocus={hasFocus}
+                onNavigateToField={onNavigateToField}
             />
             <FormButtons pageIndex={pageIndex} pageCount={pageCount} currentPage={currentPage} previousPage={previousPage} />
+            {form?.fields.some(isFileField) ? <FileUploadStatus /> : null}
         </form>
     );
 }

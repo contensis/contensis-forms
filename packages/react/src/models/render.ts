@@ -21,6 +21,7 @@ export type FieldEditorType =
     | 'datetimeparts'
     | 'decimal'
     | 'email'
+    | 'file'
     | 'integer'
     | 'multiline'
     | 'multiselect'
@@ -32,6 +33,36 @@ export type FieldEditorType =
     | 'time'
     | 'timeparts'
     | 'url';
+
+export type FileUploadStatus = 'queued' | 'uploading' | 'complete' | 'expired' | 'error';
+
+export type FileUploadItem = {
+    localId: string;
+    name: string;
+    size: number;
+    type: string;
+    status: FileUploadStatus;
+    file?: File;
+    fileId?: string;
+    expiry?: string;
+    scanState?: string;
+    error?: string;
+};
+
+export type StoredFileRef = {
+    fileId: string;
+    filename: string;
+    size: number;
+    mimeType: string;
+    expiry: string;
+    scanState: string;
+};
+
+export type FileUploadProblem = {
+    fieldId: string;
+    localId: string;
+    message: string;
+};
 
 export type ValidationError = {
     message: string;
@@ -123,5 +154,39 @@ export type FormLocalizations = {
     characterCount: {
         remaining: PluralLocalizations;
         exceeded: PluralLocalizations;
+    };
+
+    file: {
+        status: {
+            queued: string;
+            complete: string;
+            expired: string;
+            error: string;
+        };
+
+        actions: {
+            cancel: string;
+            remove: string;
+            retry: string;
+        };
+
+        uploadFailed: string;
+
+        progress: {
+            percent: string;
+            label: string;
+            wait: string;
+        };
+
+        validation: {
+            invalid: string;
+            required: string;
+            allowedFileTypes: string;
+            maxFileSize: string;
+            maxTotalFileSize: string;
+            maxUploadSize: string;
+            emptyFile: string;
+            expired: string;
+        };
     };
 };

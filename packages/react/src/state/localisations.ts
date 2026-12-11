@@ -1,4 +1,6 @@
-import { FormLocalizations } from '../models';
+import { FormLocalizations, PluralLocalizations } from '../models';
+
+export const DEFAULT_LANGUAGE = 'en-GB';
 
 export function format(s: string, ...args: any[]): string {
     if (args.length === 0 || !s) {
@@ -28,6 +30,17 @@ export function plural<T>(locale: string, value: number, fns: PluralMap<() => T>
     const rule = pluralRules.select(value);
     const fn = fns[rule];
     return fn();
+}
+
+export function formatPlural(language: string, value: number, localizations: PluralLocalizations, ...args: any[]): string {
+    return plural(language, value, {
+        zero: () => format(localizations.zero, ...args),
+        one: () => format(localizations.one, ...args),
+        two: () => format(localizations.two, ...args),
+        few: () => format(localizations.few, ...args),
+        many: () => format(localizations.many, ...args),
+        other: () => format(localizations.other, ...args)
+    });
 }
 
 export function getPageTitle(

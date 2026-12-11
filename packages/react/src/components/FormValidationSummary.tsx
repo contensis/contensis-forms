@@ -1,24 +1,27 @@
-import React, { MutableRefObject, UIEvent, useContext, useEffect, useRef } from 'react';
+import React, { UIEvent, useContext, useEffect, useRef } from 'react';
 import { Dictionary, FormPage, Nullable, ValidationError } from '../models';
 import { Errors } from '../state';
-import { FormRenderContext } from './FormRenderContext';
+import { FormRenderContext, useUploadProgress } from './FormRenderContext';
 import { Heading } from './html';
 
 type FormValidationSummaryProps = {
     currentPage: FormPage;
     showErrors: boolean;
+    submitWait: boolean;
+    blockedAttempts: number;
     formErrors: Dictionary<Nullable<Dictionary<ValidationError>>>;
-    inputRefs: Dictionary<MutableRefObject<any>>;
+    onNavigateToField: (fieldId: string) => void;
 };
 
-export function FormValidationSummary({ currentPage, showErrors, formErrors, inputRefs }: FormValidationSummaryProps) {
+export function FormValidationSummary({ currentPage, showErrors, submitWait, blockedAttempts, formErrors, onNavigateToField }: FormValidationSummaryProps) {
     const errors = getErrors({ currentPage, showErrors, formErrors });
+    const fileProblems = useUploadProgress('problems');
     const summaryRef = useRef<HTMLDivElement>(null);
     const { localizations } = useContext(FormRenderContext);
 
     const onNavigateToError = (e: UIEvent, id: string) => {
         e.preventDefault();
-        inputRefs[id]?.current?.focus();
+        onNavigateToField(id);
     };
 
     const onBlur = () => {
@@ -27,29 +30,42 @@ export function FormValidationSummary({ currentPage, showErrors, formErrors, inp
         }
     };
 
+    // Take focus on every blocked Next or Submit
     useEffect(() => {
-        if (!errors.valid && summaryRef.current) {
+        if (blockedAttempts && summaryRef.current) {
             summaryRef.current.setAttribute('tabindex', '-1');
             summaryRef.current.focus();
         }
-    }, [errors.valid]);
+    }, [blockedAttempts]);
 
-    return errors.valid ? null : (
+    if (errors.valid && !fileProblems.length && !submitWait) {
+        return null;
+    }
+
+    const problems = [
+        ...errors.errors.map((error, index) => ({ key: `error-${index}`, id: error.id, message: error.message })),
+        ...fileProblems.map((problem) => ({ key: `file-${problem.localId}`, id: problem.fieldId, message: problem.message }))
+    ];
+
+    return (
         <div className="form-validation-summary" ref={summaryRef} onBlur={onBlur}>
             <div role="alert">
-                <Heading level="3" className="form-validation-summary-title">
+                <Heading level="2" className="form-validation-summary-title">
                     {localizations.error.summaryTitle}
                 </Heading>
                 <div className="form-validation-summary-body">
-                    <ul className="form-validation-summary-list">
-                        {errors.errors.map((error, index) => (
-                            <li key={index}>
-                                <a href={`#${error.id}`} onClick={(e) => onNavigateToError(e, error.id)}>
-                                    {error.message}
-                                </a>
-                            </li>
-                        ))}
-                    </ul>
+                    {problems.length ? (
+                        <ul className="form-validation-summary-list">
+                            {problems.map((problem) => (
+                                <li key={problem.key}>
+                                    <a href={`#${problem.id}`} onClick={(e) => onNavigateToError(e, problem.id)}>
+                                        {problem.message}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
+                    {submitWait ? <p className="form-validation-summary-wait">{localizations.file.progress.wait}</p> : null}
                 </div>
             </div>
         </div>

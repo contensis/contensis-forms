@@ -1,19 +1,27 @@
-import React, { createContext, PropsWithChildren, useMemo } from 'react';
+import React, { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 import { DeepPartial, FormContentType, FormLocalizations, Nullable } from '../models';
+import { DEFAULT_LANGUAGE } from '../state/localisations';
+import { FileUploadManager, FileUploadProgress, FileUploadProgressSource, IDLE_PROGRESS } from './useFileUploads';
+
+type UploadContextValue = {
+    manager: Nullable<FileUploadManager>;
+    progress: FileUploadProgressSource;
+};
 
 type FormRenderContextProviderProps = {
     language: Nullable<string>;
     headingLevel: Nullable<number>;
     localizations: Nullable<FormLocalizations>;
+    uploadManager: Nullable<FileUploadManager>;
+    uploadProgress: FileUploadProgressSource;
 };
 
 type FormRenderContextProps = {
     language: string;
     headingLevel: number;
     localizations: FormLocalizations;
+    upload: UploadContextValue;
 };
-
-export const DEFAULT_LANGUAGE = 'en-GB';
 
 const DEFAULT_HEADING_LEVEL = 3;
 
@@ -119,10 +127,70 @@ export const DEFAULT_LOCALIZATIONS: FormLocalizations = {
                 many: 'You have {0} characters too many', // characterCountExceededMany
                 other: 'You have {0} characters too many' // characterCountExceededOther
             }
+        },
+
+        file: {
+            status: {
+                queued: 'Waiting to upload', // fileStatusQueued
+                complete: 'Uploaded', // fileStatusComplete
+                expired: 'Expired', // fileStatusExpired
+                error: 'Failed to upload' // fileStatusError
+            },
+            actions: {
+                cancel: 'Cancel', // fileActionsCancel
+                remove: 'Remove', // fileActionsRemove
+                retry: 'Try again' // fileActionsRetry
+            },
+            uploadFailed: '{0} could not be uploaded', // fileUploadFailed
+            progress: {
+                percent: '{0}% uploaded', // fileProgressPercent
+                label: '{0} upload progress', // fileProgressLabel
+                wait: 'Please wait for files to finish uploading before submitting the form' // fileProgressWait
+            },
+            validation: {
+                invalid: '{0} is not a valid attached file', // fileValidationInvalid
+                required: 'Select a file to upload', // fileValidationRequired
+                allowedFileTypes: '{0} must be a {1} file', // fileValidationAllowedFileTypes
+                maxFileSize: '{0} must be no larger than {1}', // fileValidationMaxFileSize
+                maxTotalFileSize: 'The combined size of the files for {0} must be no larger than {1}', // fileValidationMaxTotalFileSize
+                maxUploadSize: '{0} must be no larger than {1}', // fileValidationMaxUploadSize
+                emptyFile: '{0} must not be an empty file', // fileValidationEmptyFile
+                expired: 'Files in {0} have expired and must be reattached' // fileValidationExpired
+            }
         }
 };
 
-export const FormRenderContext = createContext<FormRenderContextProps>({ language: DEFAULT_LANGUAGE, headingLevel: DEFAULT_HEADING_LEVEL, localizations: DEFAULT_LOCALIZATIONS });
+const idleProgress: FileUploadProgressSource = {
+    subscribe: () => () => {},
+    getSnapshot: () => IDLE_PROGRESS
+};
+
+export const FormRenderContext = createContext<FormRenderContextProps>({
+    language: DEFAULT_LANGUAGE,
+    headingLevel: DEFAULT_HEADING_LEVEL,
+    localizations: DEFAULT_LOCALIZATIONS,
+    upload: { manager: null, progress: idleProgress }
+});
+
+export function useUploadContext() {
+    return useContext(FormRenderContext).upload;
+}
+
+/**
+ * Takes one key and subscribes the component to a single upload progress value.
+ * This prevents all subscribers re-rendering on every progress tick.
+ * To read several values, call it once per key.
+ */
+export function useUploadProgress<K extends keyof FileUploadProgress>(key: K) {
+    const { progress } = useUploadContext();
+    const [value, setValue] = useState(() => progress.getSnapshot()[key]);
+    useEffect(() => {
+        const update = () => setValue(progress.getSnapshot()[key]);
+        update();
+        return progress.subscribe(update);
+    }, [progress, key]);
+    return value;
+}
 
 function deepMergeLocalisations<T>(source: T, partial: DeepPartial<T>) {
     Object.keys(partial || {}).forEach((key) => {
@@ -212,6 +280,35 @@ export function mergeLocalizations(localizationsOverrides: Nullable<DeepPartial<
                 minMaxLength: l.validationMinMaxLength,
                 minMaxCount: l.validationMinMaxCount
             },
+            file: {
+                status: {
+                    queued: l.fileStatusQueued,
+                    complete: l.fileStatusComplete,
+                    expired: l.fileStatusExpired,
+                    error: l.fileStatusError
+                },
+                actions: {
+                    cancel: l.fileActionsCancel,
+                    remove: l.fileActionsRemove,
+                    retry: l.fileActionsRetry
+                },
+                uploadFailed: l.fileUploadFailed,
+                progress: {
+                    percent: l.fileProgressPercent,
+                    label: l.fileProgressLabel,
+                    wait: l.fileProgressWait
+                },
+                validation: {
+                    invalid: l.fileValidationInvalid,
+                    required: l.fileValidationRequired,
+                    allowedFileTypes: l.fileValidationAllowedFileTypes,
+                    maxFileSize: l.fileValidationMaxFileSize,
+                    maxTotalFileSize: l.fileValidationMaxTotalFileSize,
+                    maxUploadSize: l.fileValidationMaxUploadSize,
+                    emptyFile: l.fileValidationEmptyFile,
+                    expired: l.fileValidationExpired
+                }
+            },
             characterCount: {
                 remaining: {
                     zero: l.characterCountRemainingZero,
@@ -238,14 +335,15 @@ export function mergeLocalizations(localizationsOverrides: Nullable<DeepPartial<
     return localizations;
 }
 
-export function FormRenderContextProvider({ language, headingLevel, localizations, children }: PropsWithChildren<FormRenderContextProviderProps>) {
+export function FormRenderContextProvider({ language, headingLevel, localizations, uploadManager, uploadProgress, children }: PropsWithChildren<FormRenderContextProviderProps>) {
     const value = useMemo(
         () => ({
             language: language || DEFAULT_LANGUAGE,
             headingLevel: headingLevel || DEFAULT_HEADING_LEVEL,
-            localizations: localizations || DEFAULT_LOCALIZATIONS
+            localizations: localizations || DEFAULT_LOCALIZATIONS,
+            upload: { manager: uploadManager, progress: uploadProgress }
         }),
-        [language, headingLevel, localizations]
+        [language, headingLevel, localizations, uploadManager, uploadProgress]
     );
     return <FormRenderContext.Provider value={value}>{children}</FormRenderContext.Provider>;
 }
