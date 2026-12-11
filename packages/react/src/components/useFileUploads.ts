@@ -353,7 +353,7 @@ export function useFileUploads(options: FileUploadsOptions): FileUploads {
             const message = selection.rejected[0]?.message;
             if (message) {
                 return {
-                    items: items.map((current): FileUploadItem => (current.localId === item.localId ? { ...current, status: 'error', error: message } : current)),
+                    items: items.map((current) => (current.localId === item.localId ? createRejectedFileItem(file, item.localId, message) : current)),
                     queued: false
                 };
             }
